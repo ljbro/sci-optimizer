@@ -1,0 +1,12 @@
+{
+  "current_iteration": 0,
+  "latest_run_id": null,
+  "best_run_id": null,
+  "best_score": null,
+  "next_run_number": 1,
+  "latest_codex_session_id": null,
+  "latest_codex_session_dir": null,
+  "next_loop_number": 1,
+  "latest_loop_id": null,
+  "latest_loop_dir": null
+}

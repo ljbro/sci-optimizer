@@ -1,0 +1,41 @@
+# Secrets
+api_key.json
+.env
+.env.*
+
+# Python caches and local tooling
+__pycache__/
+*.py[cod]
+*.pyo
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+
+# Local virtual environments
+.venv/
+venv/
+env/
+.rag_env/
+.rag_env_system/
+
+# Local project caches and assistant state
+.agents/
+.codex/
+CMPhysBench/
+
+# Large local model and retrieval artifacts
+bge-m3/
+rag/index_17books/
+
+# Generated optimization artifacts
+workspace/state.json
+workspace/runs/
+workspace/codex_sessions/
+workspace/loops/
+workspace/official_eval_smoke/
+
+# Local logs and OS files
+*.log
+.DS_Store

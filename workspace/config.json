@@ -1,0 +1,19 @@
+{
+  "candidate_dir": "workspace/current",
+  "runs_dir": "workspace/runs",
+  "loops_dir": "workspace/loops",
+  "versions_dir": "workspace/versions",
+  "dataset_path": "workspace/datasets/train.json",
+  "api_key_file": "api_key.json",
+  "model": "gpt-5.5",
+  "k": 1,
+  "temperature": 0.6,
+  "top_p": 0.95,
+  "max_tokens": 16384,
+  "request_timeout": 600,
+  "max_retries": 3,
+  "codex_prompt_file": "workspace/prompts/optimize_current.txt",
+  "codex_sessions_dir": "workspace/codex_sessions",
+  "codex_model": null,
+  "codex_sandbox": "workspace-write"
+}

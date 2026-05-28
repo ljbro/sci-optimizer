@@ -1,0 +1,5 @@
+请阅读 workspace/current 的当前实现，以及 workspace/runs 下所有过去版本的 code_snapshot、traces、outputs、logs、eval 结果。
+
+基于这些材料实施一轮最小但有效的代码改进，目标是在当前训练子集上提升 official_eval 分数，同时保持输出格式和 API 调用稳定。
+
+优先分析失败样例的共性，再修改 workspace/current/evaluation.py。不要改历史 run 快照、数据集、api_key.json 或 official_eval.py。
