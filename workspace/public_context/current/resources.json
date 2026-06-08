@@ -1,0 +1,26 @@
+{
+  "schema_version": "public_resources.v1",
+  "rag": {
+    "knowledge_base_root": "rag",
+    "current_index": "rag/index_17books",
+    "env_files": [
+      ".rag_env_system",
+      ".rag_env"
+    ]
+  },
+  "dense_retrieval": {
+    "local_bge_m3_dir": "bge-m3",
+    "supported_python": ".rag_env_system/bin/python3",
+    "supported_loader": "sentence_transformers.SentenceTransformer",
+    "unsupported_loader": "FlagEmbedding"
+  },
+  "evaluation_runtime": {
+    "model": "gpt-5.5",
+    "workers": 8,
+    "dense_workers": 4,
+    "dense_torch_threads": 8,
+    "request_timeout": 600,
+    "max_retries": 3
+  },
+  "note": "Latency, local CPU cost, reranking time, and prompt length are not optimization targets unless execution would break."
+}

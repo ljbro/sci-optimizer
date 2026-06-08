@@ -1,0 +1,665 @@
+{
+  "schema_version": "run_manifest_index.compact.v1",
+  "generated_at": "2026-06-07T11:51:17.366989+00:00",
+  "total_run_count": 9,
+  "selection_policy": {
+    "important_runs": "accepted_best_run_id, best_run_id, latest_run_id",
+    "recent_runs": "last 8 by run number",
+    "top_seed_runs": "top 5 by training seed then acc",
+    "top_acc_runs": "top 5 by training acc then seed"
+  },
+  "full_manifest_access": {
+    "glob": "workspace/runs/run_*/manifest.json",
+    "note": "Full training run artifacts remain readable on disk; inspect them only when needed."
+  },
+  "important_runs": {
+    "accepted_best": {
+      "run_id": "run_000002",
+      "status": "completed",
+      "dataset_count": 150,
+      "official_eval_status": "completed",
+      "seed": 47.96,
+      "acc": 40.0,
+      "manifest": "workspace/runs/run_000002/manifest.json",
+      "predictions": "workspace/runs/run_000002/outputs/predictions.jsonl",
+      "traces_dir": "workspace/runs/run_000002/traces",
+      "metrics_path": "workspace/runs/run_000002/eval/metrics.json",
+      "prediction_quality": {
+        "status": "completed",
+        "prediction_rows": 150,
+        "expected_rows": 150,
+        "empty_answer_count": 0,
+        "incomplete_count": 0,
+        "complete": true
+      },
+      "public_change_evaluation": "workspace/runs/run_000002/analysis/change_evaluation_public.json",
+      "change_outcome": {
+        "status": "accepted",
+        "accepted": true,
+        "gate_reason": "candidate_train_metric_improved",
+        "failed_checks": [],
+        "selected_proposal_id": "P001",
+        "selected_title": "Hybrid RAG Formula Grounding",
+        "train_delta": {
+          "seed": 6.21,
+          "acc": 4.0
+        }
+      }
+    },
+    "best": {
+      "run_id": "run_000002",
+      "status": "completed",
+      "dataset_count": 150,
+      "official_eval_status": "completed",
+      "seed": 47.96,
+      "acc": 40.0,
+      "manifest": "workspace/runs/run_000002/manifest.json",
+      "predictions": "workspace/runs/run_000002/outputs/predictions.jsonl",
+      "traces_dir": "workspace/runs/run_000002/traces",
+      "metrics_path": "workspace/runs/run_000002/eval/metrics.json",
+      "prediction_quality": {
+        "status": "completed",
+        "prediction_rows": 150,
+        "expected_rows": 150,
+        "empty_answer_count": 0,
+        "incomplete_count": 0,
+        "complete": true
+      },
+      "public_change_evaluation": "workspace/runs/run_000002/analysis/change_evaluation_public.json",
+      "change_outcome": {
+        "status": "accepted",
+        "accepted": true,
+        "gate_reason": "candidate_train_metric_improved",
+        "failed_checks": [],
+        "selected_proposal_id": "P001",
+        "selected_title": "Hybrid RAG Formula Grounding",
+        "train_delta": {
+          "seed": 6.21,
+          "acc": 4.0
+        }
+      }
+    },
+    "latest": {
+      "run_id": "run_000009",
+      "status": "completed",
+      "dataset_count": 150,
+      "official_eval_status": "completed",
+      "seed": 43.74,
+      "acc": 36.0,
+      "manifest": "workspace/runs/run_000009/manifest.json",
+      "predictions": "workspace/runs/run_000009/outputs/predictions.jsonl",
+      "traces_dir": "workspace/runs/run_000009/traces",
+      "metrics_path": "workspace/runs/run_000009/eval/metrics.json",
+      "prediction_quality": {
+        "status": "completed",
+        "prediction_rows": 150,
+        "expected_rows": 150,
+        "empty_answer_count": 0,
+        "incomplete_count": 0,
+        "complete": true
+      },
+      "public_change_evaluation": "workspace/runs/run_000009/analysis/change_evaluation_public.json",
+      "change_outcome": {
+        "status": "rejected",
+        "accepted": false,
+        "gate_reason": "train_metric_min_delta",
+        "failed_checks": [
+          "train_metric_min_delta",
+          "train_acc_regression_tolerance"
+        ],
+        "selected_proposal_id": "P001",
+        "selected_title": "Semiconductor Numeric Template Calculator",
+        "train_delta": {
+          "seed": -4.22,
+          "acc": -4.0
+        }
+      }
+    }
+  },
+  "recent_runs": [
+    {
+      "run_id": "run_000009",
+      "status": "completed",
+      "dataset_count": 150,
+      "official_eval_status": "completed",
+      "seed": 43.74,
+      "acc": 36.0,
+      "manifest": "workspace/runs/run_000009/manifest.json",
+      "predictions": "workspace/runs/run_000009/outputs/predictions.jsonl",
+      "traces_dir": "workspace/runs/run_000009/traces",
+      "metrics_path": "workspace/runs/run_000009/eval/metrics.json",
+      "prediction_quality": {
+        "status": "completed",
+        "prediction_rows": 150,
+        "expected_rows": 150,
+        "empty_answer_count": 0,
+        "incomplete_count": 0,
+        "complete": true
+      },
+      "public_change_evaluation": "workspace/runs/run_000009/analysis/change_evaluation_public.json",
+      "change_outcome": {
+        "status": "rejected",
+        "accepted": false,
+        "gate_reason": "train_metric_min_delta",
+        "failed_checks": [
+          "train_metric_min_delta",
+          "train_acc_regression_tolerance"
+        ],
+        "selected_proposal_id": "P001",
+        "selected_title": "Semiconductor Numeric Template Calculator",
+        "train_delta": {
+          "seed": -4.22,
+          "acc": -4.0
+        }
+      }
+    },
+    {
+      "run_id": "run_000008",
+      "status": "completed",
+      "dataset_count": 150,
+      "official_eval_status": "completed",
+      "seed": 43.76,
+      "acc": 36.67,
+      "manifest": "workspace/runs/run_000008/manifest.json",
+      "predictions": "workspace/runs/run_000008/outputs/predictions.jsonl",
+      "traces_dir": "workspace/runs/run_000008/traces",
+      "metrics_path": "workspace/runs/run_000008/eval/metrics.json",
+      "prediction_quality": {
+        "status": "completed",
+        "prediction_rows": 150,
+        "expected_rows": 150,
+        "empty_answer_count": 0,
+        "incomplete_count": 0,
+        "complete": true
+      },
+      "public_change_evaluation": "workspace/runs/run_000008/analysis/change_evaluation_public.json",
+      "change_outcome": {
+        "status": "rejected",
+        "accepted": false,
+        "gate_reason": "train_metric_min_delta",
+        "failed_checks": [
+          "train_metric_min_delta",
+          "train_acc_regression_tolerance"
+        ],
+        "selected_proposal_id": "P003",
+        "selected_title": "Multi-Object Slot Solver",
+        "train_delta": {
+          "seed": -4.2,
+          "acc": -3.33
+        }
+      }
+    },
+    {
+      "run_id": "run_000007",
+      "status": "completed",
+      "dataset_count": 150,
+      "official_eval_status": "completed",
+      "seed": 45.04,
+      "acc": 37.33,
+      "manifest": "workspace/runs/run_000007/manifest.json",
+      "predictions": "workspace/runs/run_000007/outputs/predictions.jsonl",
+      "traces_dir": "workspace/runs/run_000007/traces",
+      "metrics_path": "workspace/runs/run_000007/eval/metrics.json",
+      "prediction_quality": {
+        "status": "completed",
+        "prediction_rows": 150,
+        "expected_rows": 150,
+        "empty_answer_count": 0,
+        "incomplete_count": 0,
+        "complete": true
+      },
+      "public_change_evaluation": "workspace/runs/run_000007/analysis/change_evaluation_public.json",
+      "change_outcome": {
+        "status": "rejected",
+        "accepted": false,
+        "gate_reason": "train_metric_min_delta",
+        "failed_checks": [
+          "train_metric_min_delta",
+          "train_acc_regression_tolerance"
+        ],
+        "selected_proposal_id": "P001",
+        "selected_title": "Classical EM Evidence Shape Repair",
+        "train_delta": {
+          "seed": -2.92,
+          "acc": -2.67
+        }
+      }
+    },
+    {
+      "run_id": "run_000006",
+      "status": "completed",
+      "dataset_count": 150,
+      "official_eval_status": "completed",
+      "seed": 44.19,
+      "acc": 36.67,
+      "manifest": "workspace/runs/run_000006/manifest.json",
+      "predictions": "workspace/runs/run_000006/outputs/predictions.jsonl",
+      "traces_dir": "workspace/runs/run_000006/traces",
+      "metrics_path": "workspace/runs/run_000006/eval/metrics.json",
+      "prediction_quality": {
+        "status": "completed",
+        "prediction_rows": 150,
+        "expected_rows": 150,
+        "empty_answer_count": 0,
+        "incomplete_count": 0,
+        "complete": true
+      },
+      "public_change_evaluation": "workspace/runs/run_000006/analysis/change_evaluation_public.json",
+      "change_outcome": {
+        "status": "rejected",
+        "accepted": false,
+        "gate_reason": "train_metric_min_delta",
+        "failed_checks": [
+          "train_metric_min_delta",
+          "train_acc_regression_tolerance"
+        ],
+        "selected_proposal_id": "P001",
+        "selected_title": "Classical EM Retrieval Abstention",
+        "train_delta": {
+          "seed": -3.77,
+          "acc": -3.33
+        }
+      }
+    },
+    {
+      "run_id": "run_000005",
+      "status": "completed",
+      "dataset_count": 150,
+      "official_eval_status": "completed",
+      "seed": 46.35,
+      "acc": 39.33,
+      "manifest": "workspace/runs/run_000005/manifest.json",
+      "predictions": "workspace/runs/run_000005/outputs/predictions.jsonl",
+      "traces_dir": "workspace/runs/run_000005/traces",
+      "metrics_path": "workspace/runs/run_000005/eval/metrics.json",
+      "prediction_quality": {
+        "status": "completed",
+        "prediction_rows": 150,
+        "expected_rows": 150,
+        "empty_answer_count": 0,
+        "incomplete_count": 0,
+        "complete": true
+      },
+      "public_change_evaluation": "workspace/runs/run_000005/analysis/change_evaluation_public.json",
+      "change_outcome": {
+        "status": "rejected",
+        "accepted": false,
+        "gate_reason": "train_metric_min_delta",
+        "failed_checks": [
+          "train_metric_min_delta"
+        ],
+        "selected_proposal_id": "P001",
+        "selected_title": "Unit-Aware Numeric Recompute",
+        "train_delta": {
+          "seed": -1.61,
+          "acc": -0.67
+        }
+      }
+    },
+    {
+      "run_id": "run_000004",
+      "status": "completed",
+      "dataset_count": 150,
+      "official_eval_status": "completed",
+      "seed": 47.59,
+      "acc": 41.33,
+      "manifest": "workspace/runs/run_000004/manifest.json",
+      "predictions": "workspace/runs/run_000004/outputs/predictions.jsonl",
+      "traces_dir": "workspace/runs/run_000004/traces",
+      "metrics_path": "workspace/runs/run_000004/eval/metrics.json",
+      "prediction_quality": {
+        "status": "completed",
+        "prediction_rows": 150,
+        "expected_rows": 150,
+        "empty_answer_count": 0,
+        "incomplete_count": 0,
+        "complete": true
+      }
+    },
+    {
+      "run_id": "run_000003",
+      "status": "completed",
+      "dataset_count": 150,
+      "official_eval_status": "completed",
+      "seed": 44.46,
+      "acc": 36.67,
+      "manifest": "workspace/runs/run_000003/manifest.json",
+      "predictions": "workspace/runs/run_000003/outputs/predictions.jsonl",
+      "traces_dir": "workspace/runs/run_000003/traces",
+      "metrics_path": "workspace/runs/run_000003/eval/metrics.json",
+      "prediction_quality": {
+        "status": "completed",
+        "prediction_rows": 150,
+        "expected_rows": 150,
+        "empty_answer_count": 0,
+        "incomplete_count": 0,
+        "complete": true
+      }
+    },
+    {
+      "run_id": "run_000002",
+      "status": "completed",
+      "dataset_count": 150,
+      "official_eval_status": "completed",
+      "seed": 47.96,
+      "acc": 40.0,
+      "manifest": "workspace/runs/run_000002/manifest.json",
+      "predictions": "workspace/runs/run_000002/outputs/predictions.jsonl",
+      "traces_dir": "workspace/runs/run_000002/traces",
+      "metrics_path": "workspace/runs/run_000002/eval/metrics.json",
+      "prediction_quality": {
+        "status": "completed",
+        "prediction_rows": 150,
+        "expected_rows": 150,
+        "empty_answer_count": 0,
+        "incomplete_count": 0,
+        "complete": true
+      },
+      "public_change_evaluation": "workspace/runs/run_000002/analysis/change_evaluation_public.json",
+      "change_outcome": {
+        "status": "accepted",
+        "accepted": true,
+        "gate_reason": "candidate_train_metric_improved",
+        "failed_checks": [],
+        "selected_proposal_id": "P001",
+        "selected_title": "Hybrid RAG Formula Grounding",
+        "train_delta": {
+          "seed": 6.21,
+          "acc": 4.0
+        }
+      }
+    }
+  ],
+  "top_seed_runs": [
+    {
+      "run_id": "run_000002",
+      "status": "completed",
+      "dataset_count": 150,
+      "official_eval_status": "completed",
+      "seed": 47.96,
+      "acc": 40.0,
+      "manifest": "workspace/runs/run_000002/manifest.json",
+      "predictions": "workspace/runs/run_000002/outputs/predictions.jsonl",
+      "traces_dir": "workspace/runs/run_000002/traces",
+      "metrics_path": "workspace/runs/run_000002/eval/metrics.json",
+      "prediction_quality": {
+        "status": "completed",
+        "prediction_rows": 150,
+        "expected_rows": 150,
+        "empty_answer_count": 0,
+        "incomplete_count": 0,
+        "complete": true
+      },
+      "public_change_evaluation": "workspace/runs/run_000002/analysis/change_evaluation_public.json",
+      "change_outcome": {
+        "status": "accepted",
+        "accepted": true,
+        "gate_reason": "candidate_train_metric_improved",
+        "failed_checks": [],
+        "selected_proposal_id": "P001",
+        "selected_title": "Hybrid RAG Formula Grounding",
+        "train_delta": {
+          "seed": 6.21,
+          "acc": 4.0
+        }
+      }
+    },
+    {
+      "run_id": "run_000004",
+      "status": "completed",
+      "dataset_count": 150,
+      "official_eval_status": "completed",
+      "seed": 47.59,
+      "acc": 41.33,
+      "manifest": "workspace/runs/run_000004/manifest.json",
+      "predictions": "workspace/runs/run_000004/outputs/predictions.jsonl",
+      "traces_dir": "workspace/runs/run_000004/traces",
+      "metrics_path": "workspace/runs/run_000004/eval/metrics.json",
+      "prediction_quality": {
+        "status": "completed",
+        "prediction_rows": 150,
+        "expected_rows": 150,
+        "empty_answer_count": 0,
+        "incomplete_count": 0,
+        "complete": true
+      }
+    },
+    {
+      "run_id": "run_000005",
+      "status": "completed",
+      "dataset_count": 150,
+      "official_eval_status": "completed",
+      "seed": 46.35,
+      "acc": 39.33,
+      "manifest": "workspace/runs/run_000005/manifest.json",
+      "predictions": "workspace/runs/run_000005/outputs/predictions.jsonl",
+      "traces_dir": "workspace/runs/run_000005/traces",
+      "metrics_path": "workspace/runs/run_000005/eval/metrics.json",
+      "prediction_quality": {
+        "status": "completed",
+        "prediction_rows": 150,
+        "expected_rows": 150,
+        "empty_answer_count": 0,
+        "incomplete_count": 0,
+        "complete": true
+      },
+      "public_change_evaluation": "workspace/runs/run_000005/analysis/change_evaluation_public.json",
+      "change_outcome": {
+        "status": "rejected",
+        "accepted": false,
+        "gate_reason": "train_metric_min_delta",
+        "failed_checks": [
+          "train_metric_min_delta"
+        ],
+        "selected_proposal_id": "P001",
+        "selected_title": "Unit-Aware Numeric Recompute",
+        "train_delta": {
+          "seed": -1.61,
+          "acc": -0.67
+        }
+      }
+    },
+    {
+      "run_id": "run_000007",
+      "status": "completed",
+      "dataset_count": 150,
+      "official_eval_status": "completed",
+      "seed": 45.04,
+      "acc": 37.33,
+      "manifest": "workspace/runs/run_000007/manifest.json",
+      "predictions": "workspace/runs/run_000007/outputs/predictions.jsonl",
+      "traces_dir": "workspace/runs/run_000007/traces",
+      "metrics_path": "workspace/runs/run_000007/eval/metrics.json",
+      "prediction_quality": {
+        "status": "completed",
+        "prediction_rows": 150,
+        "expected_rows": 150,
+        "empty_answer_count": 0,
+        "incomplete_count": 0,
+        "complete": true
+      },
+      "public_change_evaluation": "workspace/runs/run_000007/analysis/change_evaluation_public.json",
+      "change_outcome": {
+        "status": "rejected",
+        "accepted": false,
+        "gate_reason": "train_metric_min_delta",
+        "failed_checks": [
+          "train_metric_min_delta",
+          "train_acc_regression_tolerance"
+        ],
+        "selected_proposal_id": "P001",
+        "selected_title": "Classical EM Evidence Shape Repair",
+        "train_delta": {
+          "seed": -2.92,
+          "acc": -2.67
+        }
+      }
+    },
+    {
+      "run_id": "run_000003",
+      "status": "completed",
+      "dataset_count": 150,
+      "official_eval_status": "completed",
+      "seed": 44.46,
+      "acc": 36.67,
+      "manifest": "workspace/runs/run_000003/manifest.json",
+      "predictions": "workspace/runs/run_000003/outputs/predictions.jsonl",
+      "traces_dir": "workspace/runs/run_000003/traces",
+      "metrics_path": "workspace/runs/run_000003/eval/metrics.json",
+      "prediction_quality": {
+        "status": "completed",
+        "prediction_rows": 150,
+        "expected_rows": 150,
+        "empty_answer_count": 0,
+        "incomplete_count": 0,
+        "complete": true
+      }
+    }
+  ],
+  "top_acc_runs": [
+    {
+      "run_id": "run_000004",
+      "status": "completed",
+      "dataset_count": 150,
+      "official_eval_status": "completed",
+      "seed": 47.59,
+      "acc": 41.33,
+      "manifest": "workspace/runs/run_000004/manifest.json",
+      "predictions": "workspace/runs/run_000004/outputs/predictions.jsonl",
+      "traces_dir": "workspace/runs/run_000004/traces",
+      "metrics_path": "workspace/runs/run_000004/eval/metrics.json",
+      "prediction_quality": {
+        "status": "completed",
+        "prediction_rows": 150,
+        "expected_rows": 150,
+        "empty_answer_count": 0,
+        "incomplete_count": 0,
+        "complete": true
+      }
+    },
+    {
+      "run_id": "run_000002",
+      "status": "completed",
+      "dataset_count": 150,
+      "official_eval_status": "completed",
+      "seed": 47.96,
+      "acc": 40.0,
+      "manifest": "workspace/runs/run_000002/manifest.json",
+      "predictions": "workspace/runs/run_000002/outputs/predictions.jsonl",
+      "traces_dir": "workspace/runs/run_000002/traces",
+      "metrics_path": "workspace/runs/run_000002/eval/metrics.json",
+      "prediction_quality": {
+        "status": "completed",
+        "prediction_rows": 150,
+        "expected_rows": 150,
+        "empty_answer_count": 0,
+        "incomplete_count": 0,
+        "complete": true
+      },
+      "public_change_evaluation": "workspace/runs/run_000002/analysis/change_evaluation_public.json",
+      "change_outcome": {
+        "status": "accepted",
+        "accepted": true,
+        "gate_reason": "candidate_train_metric_improved",
+        "failed_checks": [],
+        "selected_proposal_id": "P001",
+        "selected_title": "Hybrid RAG Formula Grounding",
+        "train_delta": {
+          "seed": 6.21,
+          "acc": 4.0
+        }
+      }
+    },
+    {
+      "run_id": "run_000005",
+      "status": "completed",
+      "dataset_count": 150,
+      "official_eval_status": "completed",
+      "seed": 46.35,
+      "acc": 39.33,
+      "manifest": "workspace/runs/run_000005/manifest.json",
+      "predictions": "workspace/runs/run_000005/outputs/predictions.jsonl",
+      "traces_dir": "workspace/runs/run_000005/traces",
+      "metrics_path": "workspace/runs/run_000005/eval/metrics.json",
+      "prediction_quality": {
+        "status": "completed",
+        "prediction_rows": 150,
+        "expected_rows": 150,
+        "empty_answer_count": 0,
+        "incomplete_count": 0,
+        "complete": true
+      },
+      "public_change_evaluation": "workspace/runs/run_000005/analysis/change_evaluation_public.json",
+      "change_outcome": {
+        "status": "rejected",
+        "accepted": false,
+        "gate_reason": "train_metric_min_delta",
+        "failed_checks": [
+          "train_metric_min_delta"
+        ],
+        "selected_proposal_id": "P001",
+        "selected_title": "Unit-Aware Numeric Recompute",
+        "train_delta": {
+          "seed": -1.61,
+          "acc": -0.67
+        }
+      }
+    },
+    {
+      "run_id": "run_000007",
+      "status": "completed",
+      "dataset_count": 150,
+      "official_eval_status": "completed",
+      "seed": 45.04,
+      "acc": 37.33,
+      "manifest": "workspace/runs/run_000007/manifest.json",
+      "predictions": "workspace/runs/run_000007/outputs/predictions.jsonl",
+      "traces_dir": "workspace/runs/run_000007/traces",
+      "metrics_path": "workspace/runs/run_000007/eval/metrics.json",
+      "prediction_quality": {
+        "status": "completed",
+        "prediction_rows": 150,
+        "expected_rows": 150,
+        "empty_answer_count": 0,
+        "incomplete_count": 0,
+        "complete": true
+      },
+      "public_change_evaluation": "workspace/runs/run_000007/analysis/change_evaluation_public.json",
+      "change_outcome": {
+        "status": "rejected",
+        "accepted": false,
+        "gate_reason": "train_metric_min_delta",
+        "failed_checks": [
+          "train_metric_min_delta",
+          "train_acc_regression_tolerance"
+        ],
+        "selected_proposal_id": "P001",
+        "selected_title": "Classical EM Evidence Shape Repair",
+        "train_delta": {
+          "seed": -2.92,
+          "acc": -2.67
+        }
+      }
+    },
+    {
+      "run_id": "run_000003",
+      "status": "completed",
+      "dataset_count": 150,
+      "official_eval_status": "completed",
+      "seed": 44.46,
+      "acc": 36.67,
+      "manifest": "workspace/runs/run_000003/manifest.json",
+      "predictions": "workspace/runs/run_000003/outputs/predictions.jsonl",
+      "traces_dir": "workspace/runs/run_000003/traces",
+      "metrics_path": "workspace/runs/run_000003/eval/metrics.json",
+      "prediction_quality": {
+        "status": "completed",
+        "prediction_rows": 150,
+        "expected_rows": 150,
+        "empty_answer_count": 0,
+        "incomplete_count": 0,
+        "complete": true
+      }
+    }
+  ]
+}

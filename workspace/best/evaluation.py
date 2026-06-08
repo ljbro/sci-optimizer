@@ -6,13 +6,22 @@ import logging
 import argparse
 import urllib.error
 import urllib.request
+from concurrent.futures import ThreadPoolExecutor, as_completed
 from datetime import datetime, timezone
 from pathlib import Path
 from tqdm import tqdm
 
+try:
+    from rag_grounding import build_grounded_input, default_retrieval_trace
+    RAG_IMPORT_ERROR = None
+except Exception as exc:
+    build_grounded_input = None
+    RAG_IMPORT_ERROR = f"{type(exc).__name__}: {exc}"
+
 
 MAX_TOKEN = 16384
 DEFAULT_MODEL = "gpt-5.5"
+MAX_REQUEST_CHARS = 60000
 MODEL_ALIASES = {
     "gpt5.5": "gpt-5.5",
 }
@@ -32,25 +41,26 @@ def utc_now():
 def load_api_config(api_key_file):
     """Load an OpenAI-compatible API config without logging secrets."""
     path = Path(api_key_file)
-    if not path.exists():
-        raise FileNotFoundError(f"API key file not found: {path}")
-
-    with path.open(encoding="utf-8") as f:
-        config = json.load(f)
+    config = {}
+    if path.exists():
+        with path.open(encoding="utf-8") as f:
+            config = json.load(f)
 
     api_key = (
         config.get("api_key")
         or config.get("key")
         or config.get("OPENAI_API_KEY")
         or os.environ.get("OPENAI_API_KEY")
+        or os.environ.get("AIGW_API_KEY")
     )
     if not api_key:
-        raise ValueError(f"No API key found in {path}; expected 'key' or 'api_key'.")
+        raise ValueError(f"No API key found in environment or {path}; expected OPENAI_API_KEY, AIGW_API_KEY, 'key', or 'api_key'.")
 
     base_url = (
         config.get("base_url")
         or config.get("url")
         or os.environ.get("OPENAI_BASE_URL")
+        or os.environ.get("AIGW_BASE_URL")
         or "https://api.openai.com/v1"
     )
     model = config.get("model")
@@ -90,6 +100,54 @@ def build_user_input(item):
     symbol_dict = item.get("symbol", "")
     symbol_prompt = "Here are the relevant symbols:\n" + symbol_dict
     return question, question + "\n" + symbol_prompt
+
+
+def baseline_retrieval_trace(fallback_reason):
+    if RAG_IMPORT_ERROR is None:
+        return default_retrieval_trace(fallback_reason)
+    return {
+        "retrieval_enabled": False,
+        "retrieval_used": False,
+        "retriever_modes": [],
+        "top_doc_ids": [],
+        "top_scores": [],
+        "selected_chunk_types": [],
+        "evidence_char_count": 0,
+        "fallback_reason": fallback_reason,
+    }
+
+
+def apply_retrieval_grounding(args, item, full_input):
+    if args.disable_rag:
+        return full_input, baseline_retrieval_trace("disabled_by_cli")
+    if build_grounded_input is None:
+        return full_input, baseline_retrieval_trace(f"rag_import_failed:{RAG_IMPORT_ERROR}")
+
+    try:
+        grounded_input, retrieval_trace = build_grounded_input(
+            item,
+            full_input,
+            index_dir=args.rag_index_dir,
+            bge_dir=args.bge_m3_dir,
+            max_chunks=args.rag_max_chunks,
+            max_evidence_chars=args.rag_max_evidence_chars,
+            time_budget_seconds=args.rag_time_budget,
+        )
+    except Exception as exc:
+        return full_input, baseline_retrieval_trace(f"retrieval_exception:{type(exc).__name__}")
+
+    if len(grounded_input) > args.max_request_chars:
+        trace = dict(retrieval_trace or baseline_retrieval_trace("request_too_large"))
+        trace.update(
+            {
+                "retrieval_used": False,
+                "evidence_char_count": 0,
+                "fallback_reason": "request_too_large",
+                "prompt_char_count": len(grounded_input),
+            }
+        )
+        return full_input, trace
+    return grounded_input, retrieval_trace or baseline_retrieval_trace("missing_retrieval_trace")
 
 
 def build_messages(full_input):
@@ -149,6 +207,7 @@ def call_chat_completions_once(args, api_config, full_input, n=1):
         "temperature": args.temperature,
         "top_p": args.top_p,
         "max_tokens": args.max_tokens,
+        "stream": False,
     }
     if n > 1:
         payload["n"] = n
@@ -283,6 +342,8 @@ def write_trace(
             "errors": api_result.get("errors", []),
         },
         "prediction_record": prediction_record,
+        "retrieval": api_result.get("retrieval")
+        or baseline_retrieval_trace("missing_retrieval_trace"),
         "runtime": {
             "started_at": started_at,
             "finished_at": finished_at,
@@ -293,6 +354,70 @@ def write_trace(
     }
     with trace_path.open("w", encoding="utf-8") as f:
         json.dump(trace, f, ensure_ascii=False, indent=2)
+
+
+def error_api_result(args, api_config, error):
+    return {
+        "answers": [],
+        "raw_response": None,
+        "raw_responses": [],
+        "request": {
+            "model": args.model,
+            "temperature": args.temperature,
+            "top_p": args.top_p,
+            "max_tokens": args.max_tokens,
+            "n": args.k,
+        },
+        "endpoint": chat_completions_endpoint(api_config["base_url"]),
+        "attempts": args.max_retries,
+        "errors": [str(error)],
+    }
+
+
+def prediction_record(item, question, answers):
+    return {
+        "index": item["id"],
+        "question": question,
+        "gt_answer": item.get("final_answer"),
+        "llm_answer": answers,
+        "topic": item.get("topic"),
+        "answer_type": item.get("answer_type"),
+    }
+
+
+def process_item(args, api_config, item):
+    started_at = utc_now()
+    started_monotonic = time.monotonic()
+    question, full_input = build_user_input(item)
+    full_input, retrieval_trace = apply_retrieval_grounding(args, item, full_input)
+    error = None
+    try:
+        api_result = call_chat_completions(args, api_config, full_input)
+        answers = api_result["answers"]
+    except Exception as exc:
+        error = str(exc)
+        logging.exception("API inference failed for item %s", item.get("id"))
+        api_result = error_api_result(args, api_config, exc)
+        answers = []
+    api_result["retrieval"] = retrieval_trace
+
+    finished_at = utc_now()
+    latency_seconds = time.monotonic() - started_monotonic
+    record = prediction_record(item, question, answers)
+    write_trace(
+        args.traces_dir,
+        args.run_id,
+        item,
+        question,
+        full_input,
+        api_result,
+        record,
+        started_at,
+        finished_at,
+        latency_seconds,
+        error=error,
+    )
+    return item["id"], record, error
 
 
 def run_inference(args, dataset, inference_output_path):
@@ -306,6 +431,7 @@ def run_inference(args, dataset, inference_output_path):
 
     print(f"## Model: {args.model}")
     print(f"## Inference rounds (pass@k): k={args.k}")
+    print(f"## Parallel workers: {args.workers}")
     print(f"## API endpoint: {chat_completions_endpoint(api_config['base_url'])}")
 
     completed_records = {}
@@ -331,77 +457,22 @@ def run_inference(args, dataset, inference_output_path):
         return inference_output_path
 
     print("## Starting API inference...")
-    for item in tqdm(tasks, desc="API Inference"):
-        started_at = utc_now()
-        started_monotonic = time.monotonic()
-        question, full_input = build_user_input(item)
-        try:
-            api_result = call_chat_completions(args, api_config, full_input)
-        except Exception as e:
-            finished_at = utc_now()
-            latency_seconds = time.monotonic() - started_monotonic
-            api_result = {
-                "answers": [],
-                "raw_response": None,
-                "raw_responses": [],
-                "request": {
-                    "model": args.model,
-                    "temperature": args.temperature,
-                    "top_p": args.top_p,
-                    "max_tokens": args.max_tokens,
-                    "n": args.k,
-                },
-                "endpoint": chat_completions_endpoint(api_config["base_url"]),
-                "attempts": args.max_retries,
-                "errors": [str(e)],
-            }
-            record = {
-                "index": item["id"],
-                "question": question,
-                "gt_answer": item.get("final_answer"),
-                "llm_answer": [],
-                "topic": item.get("topic"),
-                "answer_type": item.get("answer_type"),
-            }
-            write_trace(
-                args.traces_dir,
-                args.run_id,
-                item,
-                question,
-                full_input,
-                api_result,
-                record,
-                started_at,
-                finished_at,
-                latency_seconds,
-                error=str(e),
-            )
-            raise
-        answers = api_result["answers"]
-        finished_at = utc_now()
-        latency_seconds = time.monotonic() - started_monotonic
-        record = {
-            "index": item["id"],
-            "question": question,
-            "gt_answer": item.get("final_answer"),
-            "llm_answer": answers,
-            "topic": item.get("topic"),
-            "answer_type": item.get("answer_type"),
-        }
-        completed_records[item["id"]] = record
-        write_records(inference_output_path, completed_records)
-        write_trace(
-            args.traces_dir,
-            args.run_id,
-            item,
-            question,
-            full_input,
-            api_result,
-            record,
-            started_at,
-            finished_at,
-            latency_seconds,
-        )
+    if args.workers == 1:
+        for item in tqdm(tasks, desc="API Inference"):
+            item_id, record, error = process_item(args, api_config, item)
+            completed_records[item_id] = record
+            write_records(inference_output_path, completed_records)
+            if error and args.fail_fast:
+                raise RuntimeError(f"Item {item_id} failed: {error}")
+    else:
+        with ThreadPoolExecutor(max_workers=args.workers) as executor:
+            futures = [executor.submit(process_item, args, api_config, item) for item in tasks]
+            for future in tqdm(as_completed(futures), total=len(futures), desc="API Inference"):
+                item_id, record, error = future.result()
+                completed_records[item_id] = record
+                write_records(inference_output_path, completed_records)
+                if error and args.fail_fast:
+                    raise RuntimeError(f"Item {item_id} failed: {error}")
 
     print(f"## Results written to: {inference_output_path}")
     print(f"# Inference complete!")
@@ -424,18 +495,37 @@ def main():
     parser.add_argument('--model', type=str, default=DEFAULT_MODEL, help=f"API model name (default: {DEFAULT_MODEL}).")
     parser.add_argument('--api-key-file', type=str, default="api_key.json", help="Path to API key config JSON.")
     parser.add_argument('--k', type=int, default=1, help="Number of inference rounds (for pass@k).")
-    parser.add_argument('--temperature', type=float, default=0.6, help="Sampling temperature.")
+    parser.add_argument('--temperature', type=float, default=0.0, help="Sampling temperature.")
     parser.add_argument('--top-p', type=float, default=0.95, help="Nucleus sampling top_p.")
     parser.add_argument('--max-tokens', type=int, default=MAX_TOKEN, help="Maximum completion tokens.")
     parser.add_argument('--request-timeout', type=int, default=600, help="API request timeout in seconds.")
     parser.add_argument('--max-retries', type=int, default=3, help="Maximum retries per API request.")
+    parser.add_argument('--workers', type=int, default=1, help="Number of concurrent API requests.")
+    parser.add_argument('--fail-fast', action='store_true', help="Abort the run after the first item-level API failure.")
     parser.add_argument('--data-path', type=str, default="./CMPhysBench/CMPhysBench.json", help="Path to CMPhysBench JSON data.")
     parser.add_argument('--output-dir', type=str, default="./output", help="Root directory to store inference outputs and logs.")
     parser.add_argument('--predictions-path', type=str, default=None, help="Exact path for the predictions JSONL file.")
     parser.add_argument('--traces-dir', type=str, default=None, help="Directory to write one trace JSON file per item.")
     parser.add_argument('--run-id', type=str, default=None, help="Run id to store in trace files.")
     parser.add_argument('--log-file', type=str, default=None, help="Exact path for the evaluation log file.")
+    parser.add_argument('--disable-rag', action='store_true', help="Disable retrieval-grounded prompt evidence.")
+    parser.add_argument('--rag-index-dir', type=str, default=None, help="Optional path to the public RAG index directory.")
+    parser.add_argument('--bge-m3-dir', type=str, default=None, help="Optional path to the local BGE-M3 directory.")
+    parser.add_argument('--rag-max-chunks', type=int, default=4, help="Maximum retrieved chunks to inject.")
+    parser.add_argument('--rag-max-evidence-chars', type=int, default=4200, help="Maximum characters of retrieved evidence to inject.")
+    parser.add_argument('--rag-time-budget', type=float, default=12.0, help="Soft per-item retrieval time budget in seconds.")
+    parser.add_argument('--max-request-chars', type=int, default=MAX_REQUEST_CHARS, help="Maximum user prompt characters after retrieval injection.")
     args = parser.parse_args()
+    if args.workers < 1:
+        raise ValueError("--workers must be >= 1")
+    if args.rag_max_chunks < 1:
+        raise ValueError("--rag-max-chunks must be >= 1")
+    if args.rag_max_evidence_chars < 800:
+        raise ValueError("--rag-max-evidence-chars must be >= 800")
+    if args.rag_time_budget < 1:
+        raise ValueError("--rag-time-budget must be >= 1")
+    if args.max_request_chars < 2000:
+        raise ValueError("--max-request-chars must be >= 2000")
 
     model_name = args.model.replace("/", "_")
     timestamp = time.strftime("%Y%m%d-%H%M%S")
@@ -463,18 +553,8 @@ def main():
     logging.info(f"Script started with args: {vars(args)}")
 
     try:
-        initial_dataset = load_cmphysbench_dataset(args.data_path)
-        original_count = len(initial_dataset)
-
-        # Filter out records where 'final_answer' is missing or an empty list
-        dataset = [item for item in initial_dataset if item.get("final_answer")]
-        
-        cleaned_count = len(dataset)
-        removed_count = original_count - cleaned_count
-        
-        if removed_count > 0:
-            print(f"Cleaned dataset: Removed {removed_count} records with an empty 'final_answer' field.")
-        print(f"Final record count for processing: {cleaned_count}.")
+        dataset = load_cmphysbench_dataset(args.data_path)
+        print(f"Final record count for processing: {len(dataset)}.")
 
     except Exception as e:
         print(f"Failed to load or download the dataset: {e}")

@@ -8,5 +8,8 @@
   "latest_codex_session_dir": null,
   "next_loop_number": 1,
   "latest_loop_id": null,
-  "latest_loop_dir": null
+  "latest_loop_dir": null,
+  "accepted_best_run_id": null,
+  "accepted_best_code_snapshot_hash": null,
+  "accepted_best_promoted_at": null
 }

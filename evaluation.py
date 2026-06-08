@@ -27,25 +27,26 @@ SYSTEM_PROMPT = (
 def load_api_config(api_key_file):
     """Load an OpenAI-compatible API config without logging secrets."""
     path = Path(api_key_file)
-    if not path.exists():
-        raise FileNotFoundError(f"API key file not found: {path}")
-
-    with path.open(encoding="utf-8") as f:
-        config = json.load(f)
+    config = {}
+    if path.exists():
+        with path.open(encoding="utf-8") as f:
+            config = json.load(f)
 
     api_key = (
         config.get("api_key")
         or config.get("key")
         or config.get("OPENAI_API_KEY")
         or os.environ.get("OPENAI_API_KEY")
+        or os.environ.get("AIGW_API_KEY")
     )
     if not api_key:
-        raise ValueError(f"No API key found in {path}; expected 'key' or 'api_key'.")
+        raise ValueError(f"No API key found in environment or {path}; expected OPENAI_API_KEY, AIGW_API_KEY, 'key', or 'api_key'.")
 
     base_url = (
         config.get("base_url")
         or config.get("url")
         or os.environ.get("OPENAI_BASE_URL")
+        or os.environ.get("AIGW_BASE_URL")
         or "https://api.openai.com/v1"
     )
     model = config.get("model")
@@ -132,6 +133,7 @@ def call_chat_completions_once(args, api_config, full_input, n=1):
         "temperature": args.temperature,
         "top_p": args.top_p,
         "max_tokens": args.max_tokens,
+        "stream": False,
     }
     if n > 1:
         payload["n"] = n
@@ -261,7 +263,7 @@ def main():
     parser.add_argument('--model', type=str, default=DEFAULT_MODEL, help=f"API model name (default: {DEFAULT_MODEL}).")
     parser.add_argument('--api-key-file', type=str, default="api_key.json", help="Path to API key config JSON.")
     parser.add_argument('--k', type=int, default=1, help="Number of inference rounds (for pass@k).")
-    parser.add_argument('--temperature', type=float, default=0.6, help="Sampling temperature.")
+    parser.add_argument('--temperature', type=float, default=0.0, help="Sampling temperature.")
     parser.add_argument('--top-p', type=float, default=0.95, help="Nucleus sampling top_p.")
     parser.add_argument('--max-tokens', type=int, default=MAX_TOKEN, help="Maximum completion tokens.")
     parser.add_argument('--request-timeout', type=int, default=600, help="API request timeout in seconds.")

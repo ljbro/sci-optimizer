@@ -1,5 +1,5 @@
-请阅读 workspace/current 的当前实现，以及 workspace/runs 下所有过去版本的 code_snapshot、traces、outputs、logs、eval 结果。
+Read the candidate implementation under `{candidate_dir}`, plus useful previous training-split `code_snapshot`, `traces`, `outputs`, `logs`, and `eval` results under `workspace/runs`.
 
-基于这些材料实施一轮最小但有效的代码改进，目标是在当前训练子集上提升 official_eval 分数，同时保持输出格式和 API 调用稳定。
+Based on those materials, implement one minimal but effective code improvement. The controller now promotes by official training `SEED` improvement, with training `ACC` and prediction completeness as guardrails. It also runs a full private validation evaluation every round as monitor-only generalization evidence. Keep the output format and API behavior stable.
 
-优先分析失败样例的共性，再修改 workspace/current/evaluation.py。不要改历史 run 快照、数据集、api_key.json 或 official_eval.py。
+Prioritize analyzing common training failure patterns before modifying `{candidate_entry}`. Do not inspect validation/test datasets, private validation artifacts, validation summaries, verifier prompt logs, or rendered verifier prompts. Do not modify historical run snapshots, datasets, `api_key.json`, `official_eval.py`, or the accepted best code under `{accepted_best_dir}`.

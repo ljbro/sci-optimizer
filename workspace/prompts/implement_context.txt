@@ -1,0 +1,57 @@
+You are resuming the proposer Codex thread after verifier review.
+
+The verifier selected exactly one of your proposals. Continue from the existing proposer context and implement only the selected proposal in the candidate code directory.
+
+Selected proposal id: `{selected_proposal_id}`
+
+Verifier decision:
+```json
+{decision_json}
+```
+
+Implementation paths:
+- Candidate code to edit: `{candidate_dir}`
+- Candidate entry point: `{candidate_entry}`
+- Proposal set path, if you need to re-read your proposal text: `{proposal_set_path}`
+- Verifier decision path: `{decision_path}`
+- Required change manifest path: `{change_manifest_path}`
+
+Implementation rules:
+- Follow `implementation_instruction` and every item in `required_constraints` from the verifier decision.
+- Implement only `{selected_proposal_id}`. Do not implement unselected proposals, merge proposals, or add speculative changes outside the verifier-approved scope.
+- Treat the proposal and verifier decision as the full historical evidence for this stage. Do not inspect prior run artifacts or change-history files.
+- Modify only files under `{candidate_dir}/`.
+- Keep `evaluation.py` as the official CLI/orchestration entry point. For non-trivial RAG, reranking, prompt construction, finalization, API, retry, trace, or cache changes, create focused helper modules under `{candidate_dir}/` instead of growing a monolith.
+- Preserve the official predictions JSONL schema and keep `llm_answer` as a list of submitted answers.
+- Add trace metadata for non-trivial mechanisms so later analysis can see activation, fallback, and the helper path used.
+- Use guarded behavior and safe fallback whenever possible. The accepted-best behavior should remain the fallback when confidence is low, helper imports fail, parsing fails, retrieval/reranking fails, or constraints are ambiguous.
+- Do not hard-code dataset IDs, ground-truth answers, trace outputs, scores, topic rows, validation/test facts, or run-specific lookups.
+- Do not read or print `api_key.json`.
+- Do not inspect `private_workspace/datasets/validation.json`, `private_workspace/datasets/test.json`, raw validation/test traces, private validation/test predictions, answers, ground truth, or files under `private_workspace/private_eval/`.
+
+Write `{change_manifest_path}` before stopping. Use this JSON shape:
+```json
+{
+  "schema_version": "change_manifest.v1",
+  "selected_proposal_id": "{selected_proposal_id}",
+  "selected_title": "Title from the selected proposal",
+  "failure_evidence": ["Qualitative evidence from the selected proposal or verifier decision."],
+  "root_cause": "The mechanistic cause this change targets.",
+  "targeted_fix": "The implemented mechanism.",
+  "activation_scope": "When the new behavior activates.",
+  "protected_scope": "Cases intentionally left unchanged.",
+  "behavior_changed_only_when": "Precise runtime condition required before old behavior changes.",
+  "fallback_behavior": "How the implementation returns to old behavior when confidence is low or an error occurs.",
+  "expected_trace_signal": ["Trace fields or metadata that show activation/fallback."],
+  "implementation_scope": "Files and code paths intentionally touched.",
+  "rollback_plan": "How to disable or remove this mechanism cleanly.",
+  "risk": "Implementation and generalization risk.",
+  "files_changed": ["List every created or modified candidate-local source file."],
+  "validation_plan": ["Local checks and expected aggregate behavior."]
+}
+```
+
+Before finishing:
+1. Run `python -m py_compile {candidate_entry}`.
+2. If you create or modify helper `.py` files, compile those files too.
+3. Stop after implementation and local checks. The controller will run official training evaluation and a full private validation monitor.

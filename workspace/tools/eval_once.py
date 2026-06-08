@@ -8,6 +8,7 @@ import json
 import re
 import subprocess
 import sys
+import time
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -221,6 +222,18 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--official-eval", default="official_eval.py", help="Path to root official_eval.py.")
     parser.add_argument("--user-id", type=int, default=0, help="Official evaluator user id.")
     parser.add_argument("--add-to-leaderboard", action="store_true", help="Submit to public leaderboard.")
+    parser.add_argument(
+        "--official-eval-attempts",
+        type=int,
+        default=3,
+        help="Number of official_eval.py submission attempts before failing.",
+    )
+    parser.add_argument(
+        "--official-eval-retry-delay",
+        type=float,
+        default=10.0,
+        help="Seconds to wait between official_eval.py submission attempts.",
+    )
     parser.add_argument("--dry-run", action="store_true", help="Print planned command without submitting.")
     return parser.parse_args()
 
@@ -252,6 +265,10 @@ def main() -> int:
     prediction_rows = line_count(predictions)
     if prediction_rows == 0:
         raise ValueError(f"Predictions file is empty: {predictions}")
+    if args.official_eval_attempts < 1:
+        raise ValueError("--official-eval-attempts must be >= 1")
+    if args.official_eval_retry_delay < 0:
+        raise ValueError("--official-eval-retry-delay must be >= 0")
 
     stdout_log = logs_dir / "official_eval.log"
     stderr_log = logs_dir / "official_eval_errors.log"
@@ -287,20 +304,47 @@ def main() -> int:
         "finished_at": None,
         "prediction_rows": prediction_rows,
         "command": command,
+        "attempts_requested": args.official_eval_attempts,
+        "retry_delay_seconds": args.official_eval_retry_delay,
         "return_code": None,
         "logs": {
             "stdout": display_path(stdout_log, repo_root),
             "stderr": display_path(stderr_log, repo_root),
         },
+        "attempts": [],
     }
     write_json(manifest_path, manifest)
 
-    with stdout_log.open("w", encoding="utf-8") as stdout, stderr_log.open("w", encoding="utf-8") as stderr:
-        process = subprocess.run(command, cwd=repo_root, stdout=stdout, stderr=stderr, check=False)
+    process_return_code = 1
+    for attempt in range(1, args.official_eval_attempts + 1):
+        attempt_started_at = utc_now()
+        mode = "w" if attempt == 1 else "a"
+        with stdout_log.open(mode, encoding="utf-8") as stdout, stderr_log.open(mode, encoding="utf-8") as stderr:
+            if attempt > 1:
+                stdout.write(f"\n\n--- official_eval attempt {attempt}/{args.official_eval_attempts} ---\n")
+                stdout.flush()
+                stderr.write(f"\n\n--- official_eval attempt {attempt}/{args.official_eval_attempts} ---\n")
+                stderr.flush()
+            process = subprocess.run(command, cwd=repo_root, stdout=stdout, stderr=stderr, check=False)
+
+        process_return_code = process.returncode
+        manifest["official_eval"]["attempts"].append(
+            {
+                "attempt": attempt,
+                "started_at": attempt_started_at,
+                "finished_at": utc_now(),
+                "return_code": process.returncode,
+            }
+        )
+        write_json(manifest_path, manifest)
+        if process.returncode == 0:
+            break
+        if attempt < args.official_eval_attempts:
+            time.sleep(args.official_eval_retry_delay)
 
     manifest["official_eval"]["finished_at"] = utc_now()
-    manifest["official_eval"]["return_code"] = process.returncode
-    manifest["official_eval"]["status"] = "completed" if process.returncode == 0 else "failed"
+    manifest["official_eval"]["return_code"] = process_return_code
+    manifest["official_eval"]["status"] = "completed" if process_return_code == 0 else "failed"
     manifest["official_eval"]["artifacts"] = [
         display_path(path, repo_root)
         for path in sorted(eval_dir.rglob("*"))
@@ -322,7 +366,7 @@ def main() -> int:
         f"{run_id} official_eval {manifest['official_eval']['status']}: "
         f"seed={metrics['seed']} acc={metrics['acc']} metrics={display_path(metrics_path, repo_root)}"
     )
-    return process.returncode
+    return process_return_code
 
 
 if __name__ == "__main__":

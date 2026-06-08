@@ -1,0 +1,42 @@
+{
+  "schema_version": "change_manifest.v1",
+  "selected_proposal_id": "P001",
+  "selected_title": "Hybrid RAG Formula Grounding",
+  "failure_evidence": [
+    "Verifier selected P001 because public training evidence showed many zero-score weak-domain and formula-miss items where retrieved formulas or textbook context can plausibly convert misses into partial or correct answers.",
+    "The selected proposal identified that the baseline builds prompts only from the item text and symbols, then makes one direct model call without using the public RAG index, formula chunks, BGE-M3 resource, retrieval scores, reranking, or retrieval trace fields.",
+    "The selected proposal highlighted recurring weak slices in semiconductors, superconductivity, QFT/Others, and formula-heavy low-context prompts."
+  ],
+  "root_cause": "The baseline relies on model memory for exact physics formulas and constants even when the public corpus contains relevant textbook/problem-book evidence, so low-context and domain-specific formula prompts often receive generic or insufficiently grounded answers.",
+  "targeted_fix": "Add a guarded retrieval-grounding helper that searches the public 17-book RAG index, reranks formula and passage chunks with lexical, symbol, topic, BM25, and optional BGE-M3 dense evidence, then injects a compact evidence block only when confidence gates pass.",
+  "activation_scope": "Retrieval is attempted for each processed item unless disabled, but prompt injection activates only when ranked evidence is high-confidence or when the item is a weak-context formula-heavy case with sufficient evidence confidence.",
+  "protected_scope": "Items with missing or malformed indexes, unavailable optional dependencies, retrieval exceptions, retrieval timeouts, low-confidence evidence, domain-mismatched evidence, oversized grounded prompts, or protected concise theory prompts remain on the previous baseline prompt.",
+  "behavior_changed_only_when": "The old prompt changes only when rag_grounding.py returns retrieval_used=true, selected chunks pass the confidence/domain gates, evidence is capped within the configured chunk and character limits, and the final prompt stays under --max-request-chars.",
+  "fallback_behavior": "Any missing index file, optional dependency failure, BM25/dense/lexical retrieval error, malformed chunks, low-confidence evidence, timeout checkpoint, request-size overflow, import failure, or explicit --disable-rag setting returns the original single-call baseline prompt and records retrieval_used=false.",
+  "expected_trace_signal": [
+    "retrieval.retrieval_enabled",
+    "retrieval.retrieval_used",
+    "retrieval.retriever_modes",
+    "retrieval.top_doc_ids",
+    "retrieval.top_scores",
+    "retrieval.selected_chunk_types",
+    "retrieval.evidence_char_count",
+    "retrieval.fallback_reason",
+    "retrieval.prompt_char_count",
+    "retrieval.dense_status"
+  ],
+  "implementation_scope": "Created rag_grounding.py for non-trivial retrieval, loading, reranking, confidence gating, and evidence formatting. evaluation.py changes are limited to optional helper import, bounded CLI knobs, prompt injection/fallback wiring, request-size guarding, and trace attachment.",
+  "rollback_plan": "Run with --disable-rag or set CMRAG_DISABLE=1 to restore baseline prompts without code changes. To remove the mechanism, delete rag_grounding.py and the retrieval import, CLI knobs, apply_retrieval_grounding call, and trace attachment in evaluation.py.",
+  "risk": "Medium implementation risk: large RAG artifacts and optional dense dependencies may vary by runtime, and overly broad evidence injection could distract correct baseline answers. The code mitigates this with lazy loading, exception fallback, strict evidence caps, topic/domain gates, confidence thresholds, request-size protection, and baseline fallback.",
+  "files_changed": [
+    "private_workspace/loops/loop_000001/candidates/round_001/evaluation.py",
+    "private_workspace/loops/loop_000001/candidates/round_001/rag_grounding.py",
+    "private_workspace/loops/loop_000001/candidates/round_001/change_manifest.json"
+  ],
+  "validation_plan": [
+    "Local compile check: python -m py_compile private_workspace/loops/loop_000001/candidates/round_001/evaluation.py",
+    "Local compile check: python -m py_compile private_workspace/loops/loop_000001/candidates/round_001/rag_grounding.py",
+    "Controller training evaluation should watch overall SEED and ACC plus aggregate retrieval activation, fallback rate, top-doc diversity, and evidence character budget.",
+    "Private validation monitor should show no broad regression in already-strong concise items while retrieval improves weak domain and formula-heavy slices qualitatively."
+  ]
+}

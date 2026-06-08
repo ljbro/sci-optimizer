@@ -1,0 +1,21 @@
+{
+  "schema_version": "public_artifact_map.v1",
+  "allowed_public_inputs": {
+    "candidate_code": "private_workspace/loops/loop_000007/candidates/round_003",
+    "accepted_best_code": "workspace/best",
+    "training_dataset": "workspace/datasets/train.json",
+    "training_run_manifests": "workspace/runs/run_*/manifest.json",
+    "training_traces": "workspace/runs/run_*/traces",
+    "training_predictions": "workspace/runs/run_*/outputs/predictions.jsonl",
+    "training_metrics": "workspace/runs/run_*/eval/metrics.json",
+    "public_change_evaluations": "workspace/runs/run_*/analysis/change_evaluation_public.json"
+  },
+  "forbidden_inputs": [
+    "api_key.json",
+    "private_workspace/datasets/validation.json",
+    "private_workspace/datasets/test.json",
+    "private_workspace/private_eval/",
+    "private_workspace/codex_sessions/",
+    "private_workspace/loops/*/proposal_gate/*/verify_prompt.txt"
+  ]
+}

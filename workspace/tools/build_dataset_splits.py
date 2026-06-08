@@ -54,14 +54,16 @@ def write_json(path: Path, data) -> None:
 def parse_args() -> argparse.Namespace:
     parser = argparse.ArgumentParser(description="Build fixed CMPhysBench dataset splits.")
     parser.add_argument("--source", default="CMPhysBench/CMPhysBench.json")
-    parser.add_argument("--out-dir", default="workspace/datasets")
+    parser.add_argument("--train-out-dir", default="workspace/datasets")
+    parser.add_argument("--private-out-dir", default="private_workspace/datasets")
     return parser.parse_args()
 
 
 def main() -> int:
     args = parse_args()
     source = Path(args.source)
-    out_dir = Path(args.out_dir)
+    train_out_dir = Path(args.train_out_dir)
+    private_out_dir = Path(args.private_out_dir)
 
     with source.open(encoding="utf-8") as f:
         records = json.load(f)
@@ -83,8 +85,9 @@ def main() -> int:
     if uncovered:
         raise ValueError(f"Source dataset ids not covered by splits: {uncovered}")
 
-    write_json(out_dir / "split_ids.json", splits)
+    write_json(private_out_dir / "split_ids.json", splits)
     for split_name, ids in splits.items():
+        out_dir = train_out_dir if split_name == "train" else private_out_dir
         write_json(out_dir / f"{split_name}.json", [by_id[item_id] for item_id in ids])
         write_json(out_dir / f"{split_name}_ids.json", ids)
         print(f"{split_name}: {len(ids)}")

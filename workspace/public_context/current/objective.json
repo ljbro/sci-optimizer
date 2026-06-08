@@ -1,0 +1,31 @@
+{
+  "schema_version": "public_objective.v1",
+  "generated_at": "2026-06-07T11:51:17.440472+00:00",
+  "primary_objective": "maximize official training SEED; validation is run every round as a private monitor for generalization",
+  "metric": "seed",
+  "acceptance_mode": "train_metric",
+  "validation_role": "monitor_only",
+  "public_gate_summary": {
+    "train_metric_min_delta": 0.3,
+    "train_acc_tolerance": 2.0,
+    "validation_monitor": "full private validation runs are recorded every round, but validation metrics do not automatically block promotion",
+    "note": "Proposer must still consider generalization. Validation metrics and item-level validation/test data are verifier-only, and the user may inspect validation behavior when choosing future directions."
+  },
+  "run_identity": {
+    "accepted_best_run_id": "run_000002",
+    "best_run_id": "run_000002",
+    "latest_run_id": "run_000009",
+    "next_run_number": 10,
+    "next_loop_number": 8
+  },
+  "paths": {
+    "repo_root": "/inspire/qb-ilm/project/cq-scientific-cooperation-zone/chenjia-CZXS25210233/sci_optimizer",
+    "candidate_dir": "private_workspace/loops/loop_000007/candidates/round_003",
+    "candidate_entry": "private_workspace/loops/loop_000007/candidates/round_003/evaluation.py",
+    "accepted_best_dir": "workspace/best",
+    "config": "workspace/config.json",
+    "state": "workspace/state.json",
+    "train_dataset": "workspace/datasets/train.json",
+    "training_runs": "workspace/runs"
+  }
+}

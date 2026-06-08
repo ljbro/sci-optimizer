@@ -1,11 +1,10 @@
 #!/usr/bin/env python3
 """
-Wake a non-interactive Codex agent to improve workspace/current.
+Wake a non-interactive Codex agent to improve a candidate code directory.
 
-The human-editable optimization instruction is read from a txt file. This
-script wraps that instruction with stable workspace context, records the exact
-prompt sent to Codex, captures Codex logs, and snapshots workspace/current
-before the agent edits it.
+The prompt text is read from txt templates. This script fills template
+variables, records the exact prompt sent to Codex, captures Codex logs, and
+snapshots the candidate directory before the agent edits it.
 """
 
 from __future__ import annotations
@@ -13,6 +12,7 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
+import re
 import shutil
 import subprocess
 from datetime import datetime, timezone
@@ -46,6 +46,13 @@ def resolve_repo_path(repo_root: Path, value: str) -> Path:
     return repo_root / path
 
 
+def configured_best_dir(config: dict) -> str:
+    value = config.get("best_dir") or config.get("candidate_dir")
+    if not value:
+        raise KeyError("Workspace config must define best_dir.")
+    return value
+
+
 def display_path(path: Path, root: Path) -> str:
     try:
         return str(path.relative_to(root))
@@ -74,6 +81,52 @@ def hash_directory(path: Path) -> str:
         digest.update(hash_file(file_path).encode("ascii"))
         digest.update(b"\0")
     return digest.hexdigest()
+
+
+def validation_summary_display_path(repo_root: Path, config: dict) -> str:
+    gate = config.get("generalization_gate") or {}
+    private_eval_dir = gate.get("private_eval_dir") or config.get("private_eval_dir") or "private_workspace/private_eval"
+    summary_path = resolve_repo_path(repo_root, private_eval_dir) / "validation_summary.json"
+    return display_path(summary_path, repo_root)
+
+
+def load_validation_summary_index(repo_root: Path, config: dict) -> dict:
+    gate = config.get("generalization_gate") or {}
+    private_eval_dir = gate.get("private_eval_dir") or config.get("private_eval_dir") or "private_workspace/private_eval"
+    summary_path = resolve_repo_path(repo_root, private_eval_dir) / "validation_summary.json"
+    if not summary_path.exists():
+        return {}
+    try:
+        return load_json(summary_path)
+    except (OSError, json.JSONDecodeError):
+        return {"status": "unreadable", "path": display_path(summary_path, repo_root)}
+
+
+def redacted_validation_marker() -> dict:
+    return {
+        "redacted": True,
+        "reason": "verifier_only_validation_signal",
+    }
+
+
+def redact_state_for_prompt(state: dict) -> dict:
+    redacted = json.loads(json.dumps(state))
+    generalization_best = redacted.get("generalization_best")
+    if isinstance(generalization_best, dict):
+        keep = {
+            "run_id",
+            "code_hash",
+            "train_summary",
+            "updated_at",
+        }
+        redacted_generalization_best = {
+            key: value
+            for key, value in generalization_best.items()
+            if key in keep
+        }
+        redacted_generalization_best["validation_gate"] = redacted_validation_marker()
+        redacted["generalization_best"] = redacted_generalization_best
+    return redacted
 
 
 def unique_session_dir(sessions_dir: Path) -> tuple[str, Path]:
@@ -117,7 +170,109 @@ def list_run_manifests(runs_dir: Path, repo_root: Path) -> list[dict]:
     return manifests
 
 
-def build_codex_prompt(
+def to_float(value: object) -> float | None:
+    if value is None:
+        return None
+    try:
+        return float(value)
+    except (TypeError, ValueError):
+        return None
+
+
+def run_id_number(run_id: str | None) -> int:
+    if not run_id:
+        return -1
+    match = re.search(r"(\d+)$", str(run_id))
+    return int(match.group(1)) if match else -1
+
+
+def compact_run_manifest_index(state: dict, run_manifests: list[dict], recent_limit: int = 8, top_limit: int = 5) -> dict:
+    def metric_value(manifest: dict, key: str) -> float:
+        value = to_float(manifest.get(key))
+        return value if value is not None else float("-inf")
+
+    def summarize(manifest: dict) -> dict:
+        return {
+            "run_id": manifest.get("run_id"),
+            "status": manifest.get("status"),
+            "dataset_count": manifest.get("dataset_count"),
+            "official_eval_status": manifest.get("official_eval_status"),
+            "seed": manifest.get("seed"),
+            "acc": manifest.get("acc"),
+            "manifest": manifest.get("manifest"),
+            "predictions": manifest.get("predictions"),
+            "traces_dir": manifest.get("traces_dir"),
+            "metrics_path": manifest.get("metrics_path"),
+        }
+
+    recent_limit = max(1, int(recent_limit))
+    top_limit = max(1, int(top_limit))
+    run_by_id = {
+        manifest.get("run_id"): manifest
+        for manifest in run_manifests
+        if manifest.get("run_id")
+    }
+    recent_runs = sorted(
+        run_manifests,
+        key=lambda manifest: run_id_number(manifest.get("run_id")),
+        reverse=True,
+    )[:recent_limit]
+    scored_runs = [
+        manifest
+        for manifest in run_manifests
+        if to_float(manifest.get("seed")) is not None and to_float(manifest.get("acc")) is not None
+    ]
+    top_seed_runs = sorted(
+        scored_runs,
+        key=lambda manifest: (
+            metric_value(manifest, "seed"),
+            metric_value(manifest, "acc"),
+            run_id_number(manifest.get("run_id")),
+        ),
+        reverse=True,
+    )[:top_limit]
+    top_acc_runs = sorted(
+        scored_runs,
+        key=lambda manifest: (
+            metric_value(manifest, "acc"),
+            metric_value(manifest, "seed"),
+            run_id_number(manifest.get("run_id")),
+        ),
+        reverse=True,
+    )[:top_limit]
+    return {
+        "schema_version": "run_manifest_index.compact.v1",
+        "generated_at": utc_now(),
+        "total_run_count": len(run_manifests),
+        "selection_policy": {
+            "important_runs": "accepted_best_run_id, best_run_id, latest_run_id",
+            "recent_runs": f"last {recent_limit} by run number",
+            "top_seed_runs": f"top {top_limit} by training seed then acc",
+            "top_acc_runs": f"top {top_limit} by training acc then seed",
+        },
+        "important_runs": {
+            key: summarize(run_by_id[run_id])
+            for key, run_id in (
+                ("accepted_best", state.get("accepted_best_run_id")),
+                ("best", state.get("best_run_id")),
+                ("latest", state.get("latest_run_id")),
+            )
+            if run_id in run_by_id
+        },
+        "recent_runs": [summarize(manifest) for manifest in recent_runs],
+        "top_seed_runs": [summarize(manifest) for manifest in top_seed_runs],
+        "top_acc_runs": [summarize(manifest) for manifest in top_acc_runs],
+    }
+
+
+def replace_template_values(template: str, values: dict[str, object]) -> str:
+    text = template
+    for key, value in values.items():
+        text = text.replace("{" + key + "}", str(value))
+    return text
+
+
+def codex_prompt_values(
     *,
     repo_root: Path,
     config_path: Path,
@@ -126,93 +281,75 @@ def build_codex_prompt(
     user_prompt: str,
     config: dict,
     state: dict,
-    focus_run_id: str | None,
-    focus_run_exists: bool,
     run_manifests: list[dict],
-) -> str:
-    candidate_dir = resolve_repo_path(repo_root, config["candidate_dir"])
+    candidate_dir: Path | None = None,
+    context_dir: Path | None = None,
+) -> dict[str, object]:
+    accepted_best_dir = resolve_repo_path(repo_root, configured_best_dir(config))
+    candidate_dir = candidate_dir or accepted_best_dir
     runs_dir = resolve_repo_path(repo_root, config["runs_dir"])
     versions_dir = resolve_repo_path(repo_root, config.get("versions_dir", "workspace/versions"))
     dataset_path = resolve_repo_path(repo_root, config["dataset_path"])
+    prompt_state = redact_state_for_prompt(state)
+    run_manifest_index = compact_run_manifest_index(
+        state,
+        run_manifests,
+        recent_limit=int(config.get("run_manifest_recent_limit", 8)),
+        top_limit=int(config.get("run_manifest_top_limit", 5)),
+    )
+    run_manifest_index_path = ""
+    if context_dir is not None:
+        run_manifest_index_path = display_path(context_dir / "run_manifest_index.json", repo_root)
+    return {
+        "repo_root": str(repo_root),
+        "accepted_best_dir": display_path(accepted_best_dir, repo_root),
+        "candidate_dir": display_path(candidate_dir, repo_root),
+        "candidate_entry": display_path(candidate_dir / "evaluation.py", repo_root),
+        "config_path": display_path(config_path, repo_root),
+        "state_path": display_path(state_path, repo_root),
+        "dataset_path": display_path(dataset_path, repo_root),
+        "runs_dir": display_path(runs_dir, repo_root),
+        "versions_dir": display_path(versions_dir, repo_root),
+        "prompt_file": display_path(prompt_file, repo_root),
+        "accepted_best_run_id": state.get("accepted_best_run_id") or state.get("best_run_id") or "",
+        "latest_run_id": state.get("latest_run_id") or "",
+        "best_run_id": state.get("best_run_id") or "",
+        "run_manifest_index_path": run_manifest_index_path,
+        "_run_manifest_index": run_manifest_index,
+        "state_json": json.dumps(prompt_state, ensure_ascii=False, indent=2),
+        "config_json": json.dumps(config, ensure_ascii=False, indent=2),
+        "run_manifests_json": json.dumps(run_manifest_index, ensure_ascii=False, indent=2),
+        "validation_summary_path": validation_summary_display_path(repo_root, config),
+        "validation_summary_json": json.dumps(redacted_validation_marker(), ensure_ascii=False, indent=2),
+        "user_prompt": user_prompt.rstrip(),
+    }
 
-    run_lines = []
-    for run in run_manifests:
-        run_lines.append(
-            "- {run_id}: status={status}, official_eval={official_eval_status}, "
-            "seed={seed}, acc={acc}, dataset_count={dataset_count}, "
-            "manifest={manifest}, metrics={metrics_path}, traces={traces_dir}, eval={eval_dir}".format(
-                **run
-            )
-        )
-    runs_text = "\n".join(run_lines) if run_lines else "- No previous runs found yet."
-    focus_note = "found" if focus_run_exists else "missing"
-    if not focus_run_id:
-        focus_note = "not set"
 
-    return f"""你是这个项目中的自动代码优化代理。你的任务是阅读历史运行材料和当前候选代码，实施一轮针对 `workspace/current` 的代码改进。
-
-工作目录：
-- 仓库根目录：`{repo_root}`
-- 当前候选代码：`{display_path(candidate_dir, repo_root)}`
-- 候选入口：`{display_path(candidate_dir / "evaluation.py", repo_root)}`
-- workspace 配置：`{display_path(config_path, repo_root)}`
-- workspace 状态：`{display_path(state_path, repo_root)}`
-- 默认训练数据：`{display_path(dataset_path, repo_root)}`
-- 历史运行目录：`{display_path(runs_dir, repo_root)}`
-- 版本/备注目录：`{display_path(versions_dir, repo_root)}`
-- 本轮用户 prompt 来源：`{display_path(prompt_file, repo_root)}`
-
-当前状态：
-```json
-{json.dumps(state, ensure_ascii=False, indent=2)}
-```
-
-重点运行：
-- focus_run_id: `{focus_run_id or ""}` ({focus_note})
-- latest_run_id: `{state.get("latest_run_id") or ""}`
-- best_run_id: `{state.get("best_run_id") or ""}`
-
-可读取材料：
-- `workspace/runs/*/code_snapshot/`：过去每轮实际执行的代码快照。
-- `workspace/runs/*/traces/`：每条数据的完整交互上下文、请求、原始响应、预测和错误。
-- `workspace/runs/*/outputs/predictions.jsonl`：提交给 official_eval 的预测。
-- `workspace/runs/*/logs/`：运行和评测日志。
-- `workspace/runs/*/eval/metrics.json`：结构化分数，顶层字段固定为 `seed` 和 `acc`。
-- `workspace/runs/*/eval/`：official_eval 原始产物和分数文件。
-- `workspace/datasets/`：训练/验证/测试划分。训练子集的信息可以自由读取。
-
-已有 run 索引：
-{runs_text}
-
-修改边界：
-- 主要修改 `workspace/current/` 下的候选实现。
-- 不要修改 `workspace/runs/` 下的历史快照、trace、预测和评测产物。
-- 不要修改 `api_key.json`，不要打印或复制其中的密钥内容。
-- 不要修改 `official_eval.py`，除非用户明确要求。
-- 不要把训练 trace、预测或分数汇总搬进代码里做硬编码查表；可以基于它们分析失败模式并改进策略。
-
-建议流程：
-1. 先阅读 `workspace/current/evaluation.py` 和必要的历史 run manifest、trace、logs、eval 文件。
-2. 找到最可能提升训练/验证表现的一个或少数几个实现改动。
-3. 修改 `workspace/current/`。
-4. 至少运行低成本检查，例如 `python -m py_compile workspace/current/evaluation.py`。
-5. 最终回复要说明阅读了哪些材料、做了哪些修改、跑了哪些检查、还有哪些风险。
-
-下面是本轮用户优化指令，原文来自 txt 文件。
-
---- USER PROMPT BEGIN ---
-{user_prompt.rstrip()}
---- USER PROMPT END ---
-"""
+def build_codex_prompt(context_template: str, phase_template: str, values: dict[str, object]) -> str:
+    rendered_values = {
+        **values,
+        "user_prompt": replace_template_values(str(values.get("user_prompt", "")), values).rstrip(),
+    }
+    context = replace_template_values(context_template, rendered_values)
+    return replace_template_values(
+        phase_template,
+        {
+            **rendered_values,
+            "context": context.rstrip(),
+            "phase_prompt": rendered_values.get("phase_prompt", ""),
+        },
+    )
 
 
 def parse_args() -> argparse.Namespace:
-    parser = argparse.ArgumentParser(description="Wake Codex to improve workspace/current.")
+    parser = argparse.ArgumentParser(description="Wake Codex to improve a candidate code directory.")
     parser.add_argument("--config", default="workspace/config.json", help="Workspace config JSON path.")
     parser.add_argument("--state", default="workspace/state.json", help="Workspace state JSON path.")
+    parser.add_argument("--candidate-dir", default=None, help="Override candidate code directory; defaults to config best_dir.")
     parser.add_argument("--prompt-file", default=None, help="Txt file containing the human optimization prompt.")
+    parser.add_argument("--context-prompt-file", default=None, help="Prompt template for shared Codex context.")
+    parser.add_argument("--phase-prompt-file", default=None, help="Prompt template used to combine context and task prompt.")
     parser.add_argument("--sessions-dir", default=None, help="Directory for Codex wake session artifacts.")
-    parser.add_argument("--focus-run-id", default=None, help="Run id Codex should inspect first. Defaults to latest_run_id.")
     parser.add_argument("--model", default=None, help="Codex model override. Defaults to config codex_model or CLI default.")
     parser.add_argument("--sandbox", default=None, choices=["read-only", "workspace-write", "danger-full-access"], help="Codex sandbox mode.")
     parser.add_argument("--no-json", action="store_true", help="Do not request Codex JSONL event output.")
@@ -233,26 +370,42 @@ def main() -> int:
         repo_root,
         args.prompt_file or config.get("codex_prompt_file", "workspace/prompts/optimize_current.txt"),
     )
+    context_prompt_file = resolve_repo_path(
+        repo_root,
+        args.context_prompt_file or config.get("codex_context_file", "workspace/prompts/codex_context.txt"),
+    )
+    phase_prompt_file = resolve_repo_path(
+        repo_root,
+        args.phase_prompt_file or config.get("codex_phase_prompt_file", "workspace/prompts/codex_phase.txt"),
+    )
     sessions_dir = resolve_repo_path(
         repo_root,
-        args.sessions_dir or config.get("codex_sessions_dir", "workspace/codex_sessions"),
+        args.sessions_dir or config.get("codex_sessions_dir", "private_workspace/codex_sessions"),
     )
-    candidate_dir = resolve_repo_path(repo_root, config["candidate_dir"])
+    accepted_best_dir = resolve_repo_path(repo_root, configured_best_dir(config))
+    if not args.candidate_dir:
+        raise ValueError("wake_codex.py requires --candidate-dir. Use iterate.py to create an isolated candidate from best.")
+    candidate_dir = resolve_repo_path(repo_root, args.candidate_dir)
     runs_dir = resolve_repo_path(repo_root, config["runs_dir"])
 
     if not prompt_file.exists():
         raise FileNotFoundError(f"Prompt file not found: {prompt_file}")
+    if not context_prompt_file.exists():
+        raise FileNotFoundError(f"Context prompt file not found: {context_prompt_file}")
+    if not phase_prompt_file.exists():
+        raise FileNotFoundError(f"Phase prompt file not found: {phase_prompt_file}")
     if not candidate_dir.exists():
         raise FileNotFoundError(f"Candidate directory not found: {candidate_dir}")
     if not (candidate_dir / "evaluation.py").exists():
         raise FileNotFoundError(f"Candidate evaluation.py not found: {candidate_dir / 'evaluation.py'}")
+    if candidate_dir.resolve() == accepted_best_dir.resolve():
+        raise ValueError("Candidate directory must be isolated from config best_dir; do not edit workspace/best directly.")
 
     user_prompt = prompt_file.read_text(encoding="utf-8")
-    focus_run_id = args.focus_run_id or state.get("latest_run_id")
     run_manifests = list_run_manifests(runs_dir, repo_root)
-    known_run_ids = {str(run["run_id"]) for run in run_manifests}
-    focus_run_exists = bool(focus_run_id and focus_run_id in known_run_ids)
-    final_prompt = build_codex_prompt(
+    session_id, session_dir = unique_session_dir(sessions_dir)
+    context_dir = session_dir / "context"
+    prompt_values = codex_prompt_values(
         repo_root=repo_root,
         config_path=config_path,
         state_path=state_path,
@@ -260,21 +413,25 @@ def main() -> int:
         user_prompt=user_prompt,
         config=config,
         state=state,
-        focus_run_id=focus_run_id,
-        focus_run_exists=focus_run_exists,
         run_manifests=run_manifests,
+        candidate_dir=candidate_dir,
+        context_dir=context_dir,
+    )
+    final_prompt = build_codex_prompt(
+        context_template=context_prompt_file.read_text(encoding="utf-8"),
+        phase_template=phase_prompt_file.read_text(encoding="utf-8"),
+        values=prompt_values,
     )
 
     model = args.model if args.model is not None else config.get("codex_model")
     sandbox = args.sandbox or config.get("codex_sandbox", "workspace-write")
 
-    session_id, session_dir = unique_session_dir(sessions_dir)
     stdout_log = session_dir / "stdout.jsonl"
     stderr_log = session_dir / "stderr.log"
     last_message = session_dir / "last_message.txt"
     prompt_out = session_dir / "prompt.txt"
     prompt_source = session_dir / "prompt_source.txt"
-    pre_snapshot = session_dir / "pre_current_snapshot"
+    pre_snapshot = session_dir / "pre_candidate_snapshot"
     manifest_path = session_dir / "manifest.json"
 
     command = [
@@ -299,8 +456,13 @@ def main() -> int:
     plan = {
         "session_id": session_id,
         "session_dir": display_path(session_dir, repo_root),
+        "candidate_dir": display_path(candidate_dir, repo_root),
+        "accepted_best_dir": display_path(accepted_best_dir, repo_root),
         "prompt_file": display_path(prompt_file, repo_root),
-        "focus_run_id": focus_run_id,
+        "context_prompt_file": display_path(context_prompt_file, repo_root),
+        "phase_prompt_file": display_path(phase_prompt_file, repo_root),
+        "context_dir": display_path(context_dir, repo_root),
+        "run_manifest_index_path": prompt_values["run_manifest_index_path"],
         "command": command,
         "prompt": final_prompt,
     }
@@ -309,6 +471,7 @@ def main() -> int:
         return 0
 
     session_dir.mkdir(parents=True, exist_ok=False)
+    write_json(context_dir / "run_manifest_index.json", prompt_values["_run_manifest_index"])
     shutil.copytree(
         candidate_dir,
         pre_snapshot,
@@ -324,12 +487,17 @@ def main() -> int:
         "finished_at": None,
         "status": "prepared",
         "prompt_file": display_path(prompt_file, repo_root),
+        "context_prompt_file": display_path(context_prompt_file, repo_root),
+        "phase_prompt_file": display_path(phase_prompt_file, repo_root),
+        "context_dir": display_path(context_dir, repo_root),
+        "run_manifest_index": prompt_values["run_manifest_index_path"],
         "prompt": display_path(prompt_out, repo_root),
         "prompt_source": display_path(prompt_source, repo_root),
-        "focus_run_id": focus_run_id,
-        "pre_current_snapshot": display_path(pre_snapshot, repo_root),
-        "pre_current_hash": hash_directory(pre_snapshot),
-        "post_current_hash": None,
+        "candidate_dir": display_path(candidate_dir, repo_root),
+        "accepted_best_dir": display_path(accepted_best_dir, repo_root),
+        "pre_candidate_snapshot": display_path(pre_snapshot, repo_root),
+        "pre_candidate_hash": hash_directory(pre_snapshot),
+        "post_candidate_hash": None,
         "logs": {
             "stdout": display_path(stdout_log, repo_root),
             "stderr": display_path(stderr_log, repo_root),
@@ -363,7 +531,7 @@ def main() -> int:
     manifest["finished_at"] = utc_now()
     manifest["return_code"] = return_code
     manifest["status"] = "completed" if return_code == 0 else "failed"
-    manifest["post_current_hash"] = hash_directory(candidate_dir)
+    manifest["post_candidate_hash"] = hash_directory(candidate_dir)
     write_json(manifest_path, manifest)
 
     state["latest_codex_session_id"] = session_id

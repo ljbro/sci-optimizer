@@ -1,0 +1,474 @@
+{
+  "schema_version": "family_history.v1",
+  "generated_at": "2026-06-07T11:51:17.440420+00:00",
+  "visibility": "public_train_only_validation_redacted",
+  "selection": "recent public change evaluations",
+  "attempt_count": 6,
+  "families": [
+    {
+      "mechanism_family": "unit_aware_numeric_recompute",
+      "intervention_layers": [
+        "calculation_verification"
+      ],
+      "attempt_count": 1,
+      "accepted_count": 0,
+      "rejected_count": 1,
+      "recent_rejection_streak": 1,
+      "cooldown": false,
+      "cooldown_reason": null,
+      "latest_gate_reasons": [
+        "train_metric_min_delta"
+      ],
+      "failed_checks": [
+        "train_metric_min_delta"
+      ],
+      "recent_attempts": [
+        {
+          "run_id": "run_000005",
+          "title": "Unit-Aware Numeric Recompute",
+          "accepted": false,
+          "gate_reason": "train_metric_min_delta",
+          "train_delta": {
+            "seed": -1.61,
+            "acc": -0.67
+          }
+        }
+      ]
+    },
+    {
+      "mechanism_family": "classical_em_retrieval_abstention",
+      "intervention_layers": [
+        "retrieval_confidence_gating"
+      ],
+      "attempt_count": 1,
+      "accepted_count": 0,
+      "rejected_count": 1,
+      "recent_rejection_streak": 1,
+      "cooldown": false,
+      "cooldown_reason": null,
+      "latest_gate_reasons": [
+        "train_metric_min_delta"
+      ],
+      "failed_checks": [
+        "train_acc_regression_tolerance",
+        "train_metric_min_delta"
+      ],
+      "recent_attempts": [
+        {
+          "run_id": "run_000006",
+          "title": "Classical EM Retrieval Abstention",
+          "accepted": false,
+          "gate_reason": "train_metric_min_delta",
+          "train_delta": {
+            "seed": -3.77,
+            "acc": -3.33
+          }
+        }
+      ]
+    },
+    {
+      "mechanism_family": "classical_em_evidence_shape_repair",
+      "intervention_layers": [
+        "retrieval_context_repair"
+      ],
+      "attempt_count": 1,
+      "accepted_count": 0,
+      "rejected_count": 1,
+      "recent_rejection_streak": 1,
+      "cooldown": false,
+      "cooldown_reason": null,
+      "latest_gate_reasons": [
+        "train_metric_min_delta"
+      ],
+      "failed_checks": [
+        "train_acc_regression_tolerance",
+        "train_metric_min_delta"
+      ],
+      "recent_attempts": [
+        {
+          "run_id": "run_000007",
+          "title": "Classical EM Evidence Shape Repair",
+          "accepted": false,
+          "gate_reason": "train_metric_min_delta",
+          "train_delta": {
+            "seed": -2.92,
+            "acc": -2.67
+          }
+        }
+      ]
+    },
+    {
+      "mechanism_family": "structured_slot_solver",
+      "intervention_layers": [
+        "structured_reasoning"
+      ],
+      "attempt_count": 1,
+      "accepted_count": 0,
+      "rejected_count": 1,
+      "recent_rejection_streak": 1,
+      "cooldown": false,
+      "cooldown_reason": null,
+      "latest_gate_reasons": [
+        "train_metric_min_delta"
+      ],
+      "failed_checks": [
+        "train_acc_regression_tolerance",
+        "train_metric_min_delta"
+      ],
+      "recent_attempts": [
+        {
+          "run_id": "run_000008",
+          "title": "Multi-Object Slot Solver",
+          "accepted": false,
+          "gate_reason": "train_metric_min_delta",
+          "train_delta": {
+            "seed": -4.2,
+            "acc": -3.33
+          }
+        }
+      ]
+    },
+    {
+      "mechanism_family": "semiconductor_device_numeric_calculator",
+      "intervention_layers": [
+        "calculation_verification"
+      ],
+      "attempt_count": 1,
+      "accepted_count": 0,
+      "rejected_count": 1,
+      "recent_rejection_streak": 1,
+      "cooldown": false,
+      "cooldown_reason": null,
+      "latest_gate_reasons": [
+        "train_metric_min_delta"
+      ],
+      "failed_checks": [
+        "train_acc_regression_tolerance",
+        "train_metric_min_delta"
+      ],
+      "recent_attempts": [
+        {
+          "run_id": "run_000009",
+          "title": "Semiconductor Numeric Template Calculator",
+          "accepted": false,
+          "gate_reason": "train_metric_min_delta",
+          "train_delta": {
+            "seed": -4.22,
+            "acc": -4.0
+          }
+        }
+      ]
+    },
+    {
+      "mechanism_family": "hybrid_formula_rag_grounding",
+      "intervention_layers": [
+        "retrieval_context"
+      ],
+      "attempt_count": 1,
+      "accepted_count": 1,
+      "rejected_count": 0,
+      "recent_rejection_streak": 0,
+      "cooldown": false,
+      "cooldown_reason": null,
+      "latest_gate_reasons": [
+        "candidate_train_metric_improved"
+      ],
+      "failed_checks": [],
+      "recent_attempts": [
+        {
+          "run_id": "run_000002",
+          "title": "Hybrid RAG Formula Grounding",
+          "accepted": true,
+          "gate_reason": "candidate_train_metric_improved",
+          "train_delta": {
+            "seed": 6.21,
+            "acc": 4.0
+          }
+        }
+      ]
+    }
+  ],
+  "mechanism_groups": [
+    {
+      "mechanism_group": "retrieval_grounding",
+      "mechanism_families": [
+        "classical_em_evidence_shape_repair",
+        "classical_em_retrieval_abstention",
+        "hybrid_formula_rag_grounding"
+      ],
+      "intervention_layers": [
+        "retrieval_confidence_gating",
+        "retrieval_context",
+        "retrieval_context_repair"
+      ],
+      "attempt_count": 3,
+      "accepted_count": 1,
+      "rejected_count": 2,
+      "recent_rejection_streak": 2,
+      "cooldown": true,
+      "cooldown_reason": "recent_rejection_streak=2",
+      "latest_gate_reasons": [
+        "candidate_train_metric_improved",
+        "train_metric_min_delta",
+        "train_metric_min_delta"
+      ],
+      "failed_checks": [
+        "train_acc_regression_tolerance",
+        "train_metric_min_delta"
+      ],
+      "recent_attempts": [
+        {
+          "run_id": "run_000002",
+          "title": "Hybrid RAG Formula Grounding",
+          "mechanism_family": "hybrid_formula_rag_grounding",
+          "intervention_layer": "retrieval_context",
+          "accepted": true,
+          "gate_reason": "candidate_train_metric_improved",
+          "train_delta": {
+            "seed": 6.21,
+            "acc": 4.0
+          }
+        },
+        {
+          "run_id": "run_000006",
+          "title": "Classical EM Retrieval Abstention",
+          "mechanism_family": "classical_em_retrieval_abstention",
+          "intervention_layer": "retrieval_confidence_gating",
+          "accepted": false,
+          "gate_reason": "train_metric_min_delta",
+          "train_delta": {
+            "seed": -3.77,
+            "acc": -3.33
+          }
+        },
+        {
+          "run_id": "run_000007",
+          "title": "Classical EM Evidence Shape Repair",
+          "mechanism_family": "classical_em_evidence_shape_repair",
+          "intervention_layer": "retrieval_context_repair",
+          "accepted": false,
+          "gate_reason": "train_metric_min_delta",
+          "train_delta": {
+            "seed": -2.92,
+            "acc": -2.67
+          }
+        }
+      ]
+    },
+    {
+      "mechanism_group": "numeric_reasoning",
+      "mechanism_families": [
+        "semiconductor_device_numeric_calculator",
+        "unit_aware_numeric_recompute"
+      ],
+      "intervention_layers": [
+        "calculation_verification"
+      ],
+      "attempt_count": 2,
+      "accepted_count": 0,
+      "rejected_count": 2,
+      "recent_rejection_streak": 2,
+      "cooldown": true,
+      "cooldown_reason": "recent_rejection_streak=2",
+      "latest_gate_reasons": [
+        "train_metric_min_delta",
+        "train_metric_min_delta"
+      ],
+      "failed_checks": [
+        "train_acc_regression_tolerance",
+        "train_metric_min_delta"
+      ],
+      "recent_attempts": [
+        {
+          "run_id": "run_000005",
+          "title": "Unit-Aware Numeric Recompute",
+          "mechanism_family": "unit_aware_numeric_recompute",
+          "intervention_layer": "calculation_verification",
+          "accepted": false,
+          "gate_reason": "train_metric_min_delta",
+          "train_delta": {
+            "seed": -1.61,
+            "acc": -0.67
+          }
+        },
+        {
+          "run_id": "run_000009",
+          "title": "Semiconductor Numeric Template Calculator",
+          "mechanism_family": "semiconductor_device_numeric_calculator",
+          "intervention_layer": "calculation_verification",
+          "accepted": false,
+          "gate_reason": "train_metric_min_delta",
+          "train_delta": {
+            "seed": -4.22,
+            "acc": -4.0
+          }
+        }
+      ]
+    },
+    {
+      "mechanism_group": "structured_reasoning",
+      "mechanism_families": [
+        "structured_slot_solver"
+      ],
+      "intervention_layers": [
+        "structured_reasoning"
+      ],
+      "attempt_count": 1,
+      "accepted_count": 0,
+      "rejected_count": 1,
+      "recent_rejection_streak": 1,
+      "cooldown": false,
+      "cooldown_reason": null,
+      "latest_gate_reasons": [
+        "train_metric_min_delta"
+      ],
+      "failed_checks": [
+        "train_acc_regression_tolerance",
+        "train_metric_min_delta"
+      ],
+      "recent_attempts": [
+        {
+          "run_id": "run_000008",
+          "title": "Multi-Object Slot Solver",
+          "mechanism_family": "structured_slot_solver",
+          "intervention_layer": "structured_reasoning",
+          "accepted": false,
+          "gate_reason": "train_metric_min_delta",
+          "train_delta": {
+            "seed": -4.2,
+            "acc": -3.33
+          }
+        }
+      ]
+    }
+  ],
+  "attempts": [
+    {
+      "candidate_run_id": "run_000002",
+      "baseline_run_id": "run_000001",
+      "proposal_id": "P001",
+      "title": "Hybrid RAG Formula Grounding",
+      "mechanism_family": "hybrid_formula_rag_grounding",
+      "intervention_layer": "retrieval_context",
+      "mechanism_group": "retrieval_grounding",
+      "is_answer_surface": false,
+      "accepted": true,
+      "status": "accepted",
+      "gate_reason": "candidate_train_metric_improved",
+      "failed_checks": [],
+      "train_delta": {
+        "seed": 6.21,
+        "acc": 4.0
+      }
+    },
+    {
+      "candidate_run_id": "run_000005",
+      "baseline_run_id": "run_000002",
+      "proposal_id": "P001",
+      "title": "Unit-Aware Numeric Recompute",
+      "mechanism_family": "unit_aware_numeric_recompute",
+      "intervention_layer": "calculation_verification",
+      "mechanism_group": "numeric_reasoning",
+      "is_answer_surface": false,
+      "accepted": false,
+      "status": "rejected",
+      "gate_reason": "train_metric_min_delta",
+      "failed_checks": [
+        "train_metric_min_delta"
+      ],
+      "train_delta": {
+        "seed": -1.61,
+        "acc": -0.67
+      }
+    },
+    {
+      "candidate_run_id": "run_000006",
+      "baseline_run_id": "run_000002",
+      "proposal_id": "P001",
+      "title": "Classical EM Retrieval Abstention",
+      "mechanism_family": "classical_em_retrieval_abstention",
+      "intervention_layer": "retrieval_confidence_gating",
+      "mechanism_group": "retrieval_grounding",
+      "is_answer_surface": false,
+      "accepted": false,
+      "status": "rejected",
+      "gate_reason": "train_metric_min_delta",
+      "failed_checks": [
+        "train_metric_min_delta",
+        "train_acc_regression_tolerance"
+      ],
+      "train_delta": {
+        "seed": -3.77,
+        "acc": -3.33
+      }
+    },
+    {
+      "candidate_run_id": "run_000007",
+      "baseline_run_id": "run_000002",
+      "proposal_id": "P001",
+      "title": "Classical EM Evidence Shape Repair",
+      "mechanism_family": "classical_em_evidence_shape_repair",
+      "intervention_layer": "retrieval_context_repair",
+      "mechanism_group": "retrieval_grounding",
+      "is_answer_surface": false,
+      "accepted": false,
+      "status": "rejected",
+      "gate_reason": "train_metric_min_delta",
+      "failed_checks": [
+        "train_metric_min_delta",
+        "train_acc_regression_tolerance"
+      ],
+      "train_delta": {
+        "seed": -2.92,
+        "acc": -2.67
+      }
+    },
+    {
+      "candidate_run_id": "run_000008",
+      "baseline_run_id": "run_000002",
+      "proposal_id": "P003",
+      "title": "Multi-Object Slot Solver",
+      "mechanism_family": "structured_slot_solver",
+      "intervention_layer": "structured_reasoning",
+      "mechanism_group": "structured_reasoning",
+      "is_answer_surface": false,
+      "accepted": false,
+      "status": "rejected",
+      "gate_reason": "train_metric_min_delta",
+      "failed_checks": [
+        "train_metric_min_delta",
+        "train_acc_regression_tolerance"
+      ],
+      "train_delta": {
+        "seed": -4.2,
+        "acc": -3.33
+      }
+    },
+    {
+      "candidate_run_id": "run_000009",
+      "baseline_run_id": "run_000002",
+      "proposal_id": "P001",
+      "title": "Semiconductor Numeric Template Calculator",
+      "mechanism_family": "semiconductor_device_numeric_calculator",
+      "intervention_layer": "calculation_verification",
+      "mechanism_group": "numeric_reasoning",
+      "is_answer_surface": false,
+      "accepted": false,
+      "status": "rejected",
+      "gate_reason": "train_metric_min_delta",
+      "failed_checks": [
+        "train_metric_min_delta",
+        "train_acc_regression_tolerance"
+      ],
+      "train_delta": {
+        "seed": -4.22,
+        "acc": -4.0
+      }
+    }
+  ],
+  "guidance": [
+    "A cooled-down family or mechanism_group is not forbidden, but a new proposal there must introduce a genuinely independent source of correctness rather than a narrower surface rewrite.",
+    "The answer_surface group enters cooldown after an accepted surface/finalizer change because repeated variants usually have a low ceiling.",
+    "Use this file to diversify mechanism families and mechanism_groups before spending another full evaluation round."
+  ]
+}

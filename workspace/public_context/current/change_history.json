@@ -1,0 +1,578 @@
+{
+  "schema_version": "change_history.v1",
+  "generated_at": "2026-06-07T11:51:17.422182+00:00",
+  "visibility": "public_train_only_validation_redacted",
+  "selection": "most_recent_candidate_runs",
+  "record_count": 6,
+  "records": [
+    {
+      "candidate_run_id": "run_000002",
+      "baseline_run_id": "run_000001",
+      "status": "accepted",
+      "accepted": true,
+      "gate_reason": "candidate_train_metric_improved",
+      "failed_checks": [],
+      "missing_checks": [],
+      "selected_proposal": {
+        "id": "P001",
+        "title": "Hybrid RAG Formula Grounding",
+        "decision": "accept_one"
+      },
+      "train_delta": {
+        "baseline": {
+          "run_id": "run_000001",
+          "count": 150,
+          "seed": 41.75,
+          "acc": 36.0
+        },
+        "candidate": {
+          "run_id": "run_000002",
+          "count": 150,
+          "seed": 47.96,
+          "acc": 40.0
+        },
+        "delta": {
+          "seed": 6.21,
+          "acc": 4.0
+        }
+      },
+      "top_train_seed_improvements": [
+        {
+          "split": "train",
+          "topic": "Superconductivity",
+          "metric": "seed",
+          "count": 16,
+          "baseline": 35.36,
+          "candidate": 68.1,
+          "delta": 32.74
+        },
+        {
+          "split": "train",
+          "topic": "Strongly Correlated Systems",
+          "metric": "seed",
+          "count": 4,
+          "baseline": 75.0,
+          "candidate": 100.0,
+          "delta": 25.0
+        },
+        {
+          "split": "train",
+          "topic": "Theoretical Foundations",
+          "metric": "seed",
+          "count": 32,
+          "baseline": 40.04,
+          "candidate": 56.49,
+          "delta": 16.45
+        },
+        {
+          "split": "train",
+          "topic": "Semiconductors",
+          "metric": "seed",
+          "count": 33,
+          "baseline": 14.3,
+          "candidate": 20.07,
+          "delta": 5.77
+        }
+      ],
+      "top_train_seed_regressions": [
+        {
+          "split": "train",
+          "topic": "Magnetism",
+          "metric": "seed",
+          "count": 33,
+          "baseline": 66.52,
+          "candidate": 55.55,
+          "delta": -10.97
+        },
+        {
+          "split": "train",
+          "topic": "Others",
+          "metric": "seed",
+          "count": 32,
+          "baseline": 45.25,
+          "candidate": 43.77,
+          "delta": -1.48
+        }
+      ],
+      "validation": {
+        "redacted": true,
+        "qualitative_gate_signal": "candidate_train_metric_improved"
+      }
+    },
+    {
+      "candidate_run_id": "run_000005",
+      "baseline_run_id": "run_000002",
+      "status": "rejected",
+      "accepted": false,
+      "gate_reason": "train_metric_min_delta",
+      "failed_checks": [
+        "train_metric_min_delta"
+      ],
+      "missing_checks": [],
+      "selected_proposal": {
+        "id": "P001",
+        "title": "Unit-Aware Numeric Recompute",
+        "decision": "accept_one"
+      },
+      "train_delta": {
+        "baseline": {
+          "run_id": "run_000002",
+          "count": 150,
+          "seed": 47.96,
+          "acc": 40.0
+        },
+        "candidate": {
+          "run_id": "run_000005",
+          "count": 150,
+          "seed": 46.35,
+          "acc": 39.33
+        },
+        "delta": {
+          "seed": -1.61,
+          "acc": -0.67
+        }
+      },
+      "top_train_seed_improvements": [
+        {
+          "split": "train",
+          "topic": "Others",
+          "metric": "seed",
+          "count": 32,
+          "baseline": 43.77,
+          "candidate": 50.96,
+          "delta": 7.19
+        },
+        {
+          "split": "train",
+          "topic": "Magnetism",
+          "metric": "seed",
+          "count": 33,
+          "baseline": 55.55,
+          "candidate": 55.81,
+          "delta": 0.26
+        }
+      ],
+      "top_train_seed_regressions": [
+        {
+          "split": "train",
+          "topic": "Strongly Correlated Systems",
+          "metric": "seed",
+          "count": 4,
+          "baseline": 100.0,
+          "candidate": 75.0,
+          "delta": -25.0
+        },
+        {
+          "split": "train",
+          "topic": "Theoretical Foundations",
+          "metric": "seed",
+          "count": 32,
+          "baseline": 56.49,
+          "candidate": 48.95,
+          "delta": -7.54
+        },
+        {
+          "split": "train",
+          "topic": "Superconductivity",
+          "metric": "seed",
+          "count": 16,
+          "baseline": 68.1,
+          "candidate": 60.92,
+          "delta": -7.18
+        },
+        {
+          "split": "train",
+          "topic": "Semiconductors",
+          "metric": "seed",
+          "count": 33,
+          "baseline": 20.07,
+          "candidate": 19.36,
+          "delta": -0.71
+        }
+      ],
+      "validation": {
+        "redacted": true,
+        "qualitative_gate_signal": "train_metric_min_delta"
+      }
+    },
+    {
+      "candidate_run_id": "run_000006",
+      "baseline_run_id": "run_000002",
+      "status": "rejected",
+      "accepted": false,
+      "gate_reason": "train_metric_min_delta",
+      "failed_checks": [
+        "train_metric_min_delta",
+        "train_acc_regression_tolerance"
+      ],
+      "missing_checks": [],
+      "selected_proposal": {
+        "id": "P001",
+        "title": "Classical EM Retrieval Abstention",
+        "decision": "accept_one"
+      },
+      "train_delta": {
+        "baseline": {
+          "run_id": "run_000002",
+          "count": 150,
+          "seed": 47.96,
+          "acc": 40.0
+        },
+        "candidate": {
+          "run_id": "run_000006",
+          "count": 150,
+          "seed": 44.19,
+          "acc": 36.67
+        },
+        "delta": {
+          "seed": -3.77,
+          "acc": -3.33
+        }
+      },
+      "top_train_seed_improvements": [
+        {
+          "split": "train",
+          "topic": "Magnetism",
+          "metric": "seed",
+          "count": 33,
+          "baseline": 55.55,
+          "candidate": 60.96,
+          "delta": 5.41
+        },
+        {
+          "split": "train",
+          "topic": "Others",
+          "metric": "seed",
+          "count": 32,
+          "baseline": 43.77,
+          "candidate": 45.7,
+          "delta": 1.93
+        }
+      ],
+      "top_train_seed_regressions": [
+        {
+          "split": "train",
+          "topic": "Superconductivity",
+          "metric": "seed",
+          "count": 16,
+          "baseline": 68.1,
+          "candidate": 43.13,
+          "delta": -24.97
+        },
+        {
+          "split": "train",
+          "topic": "Theoretical Foundations",
+          "metric": "seed",
+          "count": 32,
+          "baseline": 56.49,
+          "candidate": 46.64,
+          "delta": -9.85
+        },
+        {
+          "split": "train",
+          "topic": "Semiconductors",
+          "metric": "seed",
+          "count": 33,
+          "baseline": 20.07,
+          "candidate": 17.34,
+          "delta": -2.73
+        }
+      ],
+      "validation": {
+        "redacted": true,
+        "qualitative_gate_signal": "train_metric_min_delta"
+      }
+    },
+    {
+      "candidate_run_id": "run_000007",
+      "baseline_run_id": "run_000002",
+      "status": "rejected",
+      "accepted": false,
+      "gate_reason": "train_metric_min_delta",
+      "failed_checks": [
+        "train_metric_min_delta",
+        "train_acc_regression_tolerance"
+      ],
+      "missing_checks": [],
+      "selected_proposal": {
+        "id": "P001",
+        "title": "Classical EM Evidence Shape Repair",
+        "decision": "accept_one"
+      },
+      "train_delta": {
+        "baseline": {
+          "run_id": "run_000002",
+          "count": 150,
+          "seed": 47.96,
+          "acc": 40.0
+        },
+        "candidate": {
+          "run_id": "run_000007",
+          "count": 150,
+          "seed": 45.04,
+          "acc": 37.33
+        },
+        "delta": {
+          "seed": -2.92,
+          "acc": -2.67
+        }
+      },
+      "top_train_seed_improvements": [
+        {
+          "split": "train",
+          "topic": "Magnetism",
+          "metric": "seed",
+          "count": 33,
+          "baseline": 55.55,
+          "candidate": 66.79,
+          "delta": 11.24
+        },
+        {
+          "split": "train",
+          "topic": "Others",
+          "metric": "seed",
+          "count": 32,
+          "baseline": 43.77,
+          "candidate": 46.31,
+          "delta": 2.54
+        }
+      ],
+      "top_train_seed_regressions": [
+        {
+          "split": "train",
+          "topic": "Strongly Correlated Systems",
+          "metric": "seed",
+          "count": 4,
+          "baseline": 100.0,
+          "candidate": 75.0,
+          "delta": -25.0
+        },
+        {
+          "split": "train",
+          "topic": "Superconductivity",
+          "metric": "seed",
+          "count": 16,
+          "baseline": 68.1,
+          "candidate": 48.46,
+          "delta": -19.64
+        },
+        {
+          "split": "train",
+          "topic": "Theoretical Foundations",
+          "metric": "seed",
+          "count": 32,
+          "baseline": 56.49,
+          "candidate": 47.88,
+          "delta": -8.61
+        },
+        {
+          "split": "train",
+          "topic": "Semiconductors",
+          "metric": "seed",
+          "count": 33,
+          "baseline": 20.07,
+          "candidate": 14.01,
+          "delta": -6.06
+        }
+      ],
+      "validation": {
+        "redacted": true,
+        "qualitative_gate_signal": "train_metric_min_delta"
+      }
+    },
+    {
+      "candidate_run_id": "run_000008",
+      "baseline_run_id": "run_000002",
+      "status": "rejected",
+      "accepted": false,
+      "gate_reason": "train_metric_min_delta",
+      "failed_checks": [
+        "train_metric_min_delta",
+        "train_acc_regression_tolerance"
+      ],
+      "missing_checks": [],
+      "selected_proposal": {
+        "id": "P003",
+        "title": "Multi-Object Slot Solver",
+        "decision": "accept_one"
+      },
+      "train_delta": {
+        "baseline": {
+          "run_id": "run_000002",
+          "count": 150,
+          "seed": 47.96,
+          "acc": 40.0
+        },
+        "candidate": {
+          "run_id": "run_000008",
+          "count": 150,
+          "seed": 43.76,
+          "acc": 36.67
+        },
+        "delta": {
+          "seed": -4.2,
+          "acc": -3.33
+        }
+      },
+      "top_train_seed_improvements": [
+        {
+          "split": "train",
+          "topic": "Magnetism",
+          "metric": "seed",
+          "count": 33,
+          "baseline": 55.55,
+          "candidate": 68.39,
+          "delta": 12.84
+        }
+      ],
+      "top_train_seed_regressions": [
+        {
+          "split": "train",
+          "topic": "Strongly Correlated Systems",
+          "metric": "seed",
+          "count": 4,
+          "baseline": 100.0,
+          "candidate": 50.0,
+          "delta": -50.0
+        },
+        {
+          "split": "train",
+          "topic": "Superconductivity",
+          "metric": "seed",
+          "count": 16,
+          "baseline": 68.1,
+          "candidate": 49.98,
+          "delta": -18.12
+        },
+        {
+          "split": "train",
+          "topic": "Semiconductors",
+          "metric": "seed",
+          "count": 33,
+          "baseline": 20.07,
+          "candidate": 13.17,
+          "delta": -6.9
+        },
+        {
+          "split": "train",
+          "topic": "Others",
+          "metric": "seed",
+          "count": 32,
+          "baseline": 43.77,
+          "candidate": 37.28,
+          "delta": -6.49
+        },
+        {
+          "split": "train",
+          "topic": "Theoretical Foundations",
+          "metric": "seed",
+          "count": 32,
+          "baseline": 56.49,
+          "candidate": 52.49,
+          "delta": -4.0
+        }
+      ],
+      "validation": {
+        "redacted": true,
+        "qualitative_gate_signal": "train_metric_min_delta"
+      }
+    },
+    {
+      "candidate_run_id": "run_000009",
+      "baseline_run_id": "run_000002",
+      "status": "rejected",
+      "accepted": false,
+      "gate_reason": "train_metric_min_delta",
+      "failed_checks": [
+        "train_metric_min_delta",
+        "train_acc_regression_tolerance"
+      ],
+      "missing_checks": [],
+      "selected_proposal": {
+        "id": "P001",
+        "title": "Semiconductor Numeric Template Calculator",
+        "decision": "accept_one"
+      },
+      "train_delta": {
+        "baseline": {
+          "run_id": "run_000002",
+          "count": 150,
+          "seed": 47.96,
+          "acc": 40.0
+        },
+        "candidate": {
+          "run_id": "run_000009",
+          "count": 150,
+          "seed": 43.74,
+          "acc": 36.0
+        },
+        "delta": {
+          "seed": -4.22,
+          "acc": -4.0
+        }
+      },
+      "top_train_seed_improvements": [
+        {
+          "split": "train",
+          "topic": "Others",
+          "metric": "seed",
+          "count": 32,
+          "baseline": 43.77,
+          "candidate": 48.7,
+          "delta": 4.93
+        },
+        {
+          "split": "train",
+          "topic": "Magnetism",
+          "metric": "seed",
+          "count": 33,
+          "baseline": 55.55,
+          "candidate": 59.97,
+          "delta": 4.42
+        },
+        {
+          "split": "train",
+          "topic": "Semiconductors",
+          "metric": "seed",
+          "count": 33,
+          "baseline": 20.07,
+          "candidate": 23.1,
+          "delta": 3.03
+        }
+      ],
+      "top_train_seed_regressions": [
+        {
+          "split": "train",
+          "topic": "Strongly Correlated Systems",
+          "metric": "seed",
+          "count": 4,
+          "baseline": 100.0,
+          "candidate": 75.0,
+          "delta": -25.0
+        },
+        {
+          "split": "train",
+          "topic": "Superconductivity",
+          "metric": "seed",
+          "count": 16,
+          "baseline": 68.1,
+          "candidate": 43.28,
+          "delta": -24.82
+        },
+        {
+          "split": "train",
+          "topic": "Theoretical Foundations",
+          "metric": "seed",
+          "count": 32,
+          "baseline": 56.49,
+          "candidate": 39.64,
+          "delta": -16.85
+        }
+      ],
+      "validation": {
+        "redacted": true,
+        "qualitative_gate_signal": "train_metric_min_delta"
+      }
+    }
+  ]
+}

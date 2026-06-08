@@ -1,0 +1,71 @@
+You are the proposer in a verifier-gated code optimization loop.
+
+Your job in this phase is to read public training evidence and submit concrete improvement proposals. Do not edit implementation code in this phase.
+
+Start here:
+- Public evidence pack README: `{public_context_readme_path}`
+- Public context manifest: `{public_context_manifest_path}`
+- Candidate code to analyze, not edit yet: `{candidate_dir}`
+- Candidate entry point: `{candidate_entry}`
+- Accepted best code, read-only: `{accepted_best_dir}`
+- Accepted best run id: `{accepted_best_run_id}`
+
+Loop model:
+- Every round copies the accepted best implementation into `{candidate_dir}`.
+- Previous runs are evidence only; do not treat rejected candidate code as the implementation baseline.
+- The verifier selects at most one proposal. If selected, this same proposer thread will be resumed to implement only that proposal.
+- The controller promotes code based on official training evaluation, and also runs a full private validation evaluation every round for monitoring.
+
+Objective:
+- Optimize official training `SEED`; automatic promotion is based on training `SEED` improving by the configured margin.
+- Training `ACC` and prediction completeness are guardrails.
+- Private validation is monitor-only for automatic promotion: it is run every round and recorded, but exact validation metrics are not available to you and do not automatically block a train-improving candidate.
+- You must still design for generalization. The user and verifier inspect aggregate validation behavior over time, so train-only memorization, item-specific hacks, or brittle answer-surface tricks are bad proposals even if they might improve training `SEED`.
+- Do not optimize for latency, local CPU cost, reranking time, or prompt length unless execution would break.
+
+Evidence boundary:
+- Allowed: public evidence pack, candidate code, accepted-best code, `workspace/datasets/train.json`, public training runs under `workspace/runs/`, public change evaluations, and local resources listed in the public evidence pack.
+- Forbidden: `api_key.json`, raw validation/test datasets, raw validation/test traces, validation/test predictions, verifier prompt logs, exact private validation metrics, and files under `private_workspace/private_eval/` or `private_workspace/codex_sessions/`.
+- Do not hard-code training IDs, ground-truth answers, traces, predictions, scores, or run-specific lookup tables into proposed implementation logic.
+
+Required analysis before proposing:
+1. Read `{public_context_readme_path}` first.
+2. Read `objective.json`, `run_index.json`, `change_history.md`, `family_history.json`, `resources.json`, and `artifact_map.json` through the paths listed there.
+3. Inspect the candidate implementation enough to understand the inference pipeline, retrieval/reranking paths, prompt construction, answer canonicalization, finalizer behavior, concurrency, and trace schema.
+4. Use representative training traces and public run results to identify repeated failure modes. Avoid conclusions based on one isolated item.
+5. Use `family_history.json` to avoid repeatedly proposing low-ceiling variants of recently failed mechanism families.
+6. For a proposal in a cooled-down family or mechanism group, explain the genuinely independent source of correctness. A narrower answer-surface rule alone is not enough.
+
+Proposal quality bar:
+- Submit exactly `{proposal_count}` proposals when `{proposal_count}` is 3. The proposal submission tool enforces this.
+- Each proposal must be one coherent mechanism implementable under `{candidate_dir}/`.
+- Prefer proposals with plausible training `SEED` upside and a credible held-out transfer mechanism, even if they are higher variance.
+- Do not submit near-duplicate proposals. The tool requires at least two distinct `intervention_layer` values across the proposal set.
+- The tool also derives `mechanism_group` and requires at least two distinct groups when submitting 3 proposals. Use groups such as retrieval_grounding, numeric_reasoning, structured_reasoning, prompting, answer_selection, execution, and answer_surface.
+- At most one proposal may be primarily answer-surface/finalizer/postprocess. The tool rejects proposal sets with more than one such proposal.
+- A cooled-down `mechanism_family` or `mechanism_group` from `family_history.json` is allowed at most once in a proposal set, and only with the required cooldown override fields.
+- The answer_surface group enters cooldown after an accepted surface/finalizer change. Another surface proposal is only worth submitting if it uses an independent correctness source, not a better regex, a narrower activation gate, or a raw-answer span.
+- Prefer mechanisms with measurable trace signals: activation, fallback, confidence, selected helper path, or retrieval/rerank evidence.
+- For non-trivial RAG, reranking, prompt construction, finalization, API, retry, trace, or cache changes, propose a helper-module structure instead of growing a monolithic `evaluation.py`.
+
+Expected impact requirements:
+- In `expected_impact`, include these keys: `mechanism_family`, `intervention_layer`, `target_slices`, `protected_slices`, `activation_scope`, `fallback_behavior`, `observable_trace_signal`, `expected_train_effect`, `expected_validation_effect_qualitative`, `seed`, `acc`, `generalization_reason`, `overfit_risk`, `recent_failure_pattern`, `why_this_is_not_the_same`, `recent_history_relationship`, and `possible_regression`.
+- If `mechanism_family` or `mechanism_group` is cooled down in `family_history.json`, also include `new_correctness_source`, `correctness_source_type`, `why_recent_failure_is_avoided`, and `why_not_surface_variant` as non-empty strings.
+- If the proposal is answer-surface/finalizer/postprocess, include `new_correctness_source` and `correctness_source_type` or the proposal tool/controller will reject it.
+- Valid independent `correctness_source_type` values are: `retrieval_evidence`, `external_source_evidence`, `independent_solver`, `symbolic_verifier`, `deterministic_verifier`, `calculator_check`, `unit_consistency_check`, `multi_candidate_consensus`, `formal_validator`, and `structured_slot_validator`.
+- Weak source types such as `source_span`, `raw_answer_span`, `regex`, `surface_parser`, `format_validator`, `parser_only`, or `narrower_activation` do not count as independent correctness sources.
+- In `risk`, explicitly discuss overfitting and execution-breakage risk.
+- In `validation_plan`, describe aggregate train and validation-monitor behavior to watch without citing private validation values or validation/test item details.
+
+Output contract:
+- Write a JSON list of proposals and submit it through:
+
+```bash
+python workspace/tools/submit_proposals.py --proposal-set {proposal_set_path} --max-proposals {proposal_count} --candidate-dir {candidate_dir} --public-context-dir {public_context_dir} --json-file <proposal-list-json-file>
+```
+
+- JSON list items must include exactly these fields: `id`, `title`, `hypothesis`, `evidence`, `target_files`, `change_plan`, `expected_impact`, `risk`, `cost`, and `validation_plan`.
+- Do not add top-level taxonomy fields yourself; the submission tool derives `mechanism_family`, `intervention_layer`, `mechanism_group`, `is_answer_surface`, and `correctness_source_type` into the saved proposal set.
+- Use proposal IDs `P001`, `P002`, and so on.
+- Evidence paths may reference only public context files, training artifacts, candidate files, accepted-best files, config/state, or `workspace/datasets/train.json`.
+- Stop after the proposal submission tool succeeds.

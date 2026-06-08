@@ -1,5 +1,0 @@
-这是一次 Codex 唤醒连通性 smoke test。
-
-请只检查当前工作目录、workspace/current/evaluation.py 是否可读，以及是否能理解 workspace 的目录结构。不要修改任何文件，不要运行会调用外部 API 的命令。
-
-最终回复请简短说明：Codex 已被成功唤醒、读取了哪些关键文件、是否发现阻塞。

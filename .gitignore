@@ -33,8 +33,8 @@ rag/index_17books/
 workspace/state.json
 workspace/runs/
 workspace/codex_sessions/
-workspace/loops/
 workspace/official_eval_smoke/
+private_workspace/
 
 # Local logs and OS files
 *.log
