@@ -1,0 +1,261 @@
+{
+  "schema_version": "attribution_history.v1",
+  "generated_at": "2026-06-11T11:04:24.546606+00:00",
+  "visibility": "public_train_only_validation_redacted",
+  "selection": "most_recent_rejected_candidate_attributions_against_current_accepted_best",
+  "current_baseline_run_id": "run_000016",
+  "skipped_other_baseline_count": 0,
+  "record_count": 2,
+  "records": [
+    {
+      "candidate_run_id": "run_000018",
+      "baseline_run_id": "run_000016",
+      "generated_at": "2026-06-11T10:24:55+00:00",
+      "status": "completed",
+      "selected_proposal": {
+        "id": "P001",
+        "title": "Numeric candidate evidence arbitration",
+        "mechanism_family": "numeric_evidence_arbitration",
+        "mechanism_group": "numeric_reasoning",
+        "intervention_layer": "numeric_candidate_arbitrator"
+      },
+      "score_summary": {
+        "train": {
+          "baseline_seed": 56.8,
+          "candidate_seed": 52.65,
+          "delta_seed": -4.15,
+          "baseline_acc": 49.33,
+          "candidate_acc": 45.33,
+          "delta_acc": -4.0
+        },
+        "topic_deltas": [
+          {
+            "topic": "Magnetism",
+            "metric": "seed",
+            "delta": -6.98,
+            "interpretation": "Strong regression with no numeric_candidate_arbitrator activation; not causal evidence for P001."
+          },
+          {
+            "topic": "Others",
+            "metric": "seed",
+            "delta": -4.42,
+            "interpretation": "Regression despite only one arbitrator activation, which fell back to the baseline numeric answer."
+          },
+          {
+            "topic": "Semiconductors",
+            "metric": "seed",
+            "delta": -5.12,
+            "interpretation": "Targeted topic regressed; the arbitrator activated here but mostly kept baseline, and its only replacement was score-neutral."
+          },
+          {
+            "topic": "Strongly Correlated Systems",
+            "metric": "seed",
+            "delta": 0.0,
+            "interpretation": "No measurable movement and no causal signal for the new mechanism."
+          },
+          {
+            "topic": "Superconductivity",
+            "metric": "seed",
+            "delta": 2.7,
+            "interpretation": "Only positive topic movement, but traces show zero arbitrator activation, so it is not salvage evidence for P001."
+          },
+          {
+            "topic": "Theoretical Foundations",
+            "metric": "seed",
+            "delta": -3.91,
+            "interpretation": "Regression with no arbitrator activation; movement came from existing route/model variation."
+          }
+        ]
+      },
+      "causal_assessment": {
+        "primary_cause": "The candidate did not beat the accepted baseline because the new numeric arbitrator almost never changed submitted answers, while the observed train movement was dominated by rerun variation and route churn in existing formula, dense-formula, direct-chat, and numeric paths.",
+        "confidence": "high",
+        "new_logic_used": true,
+        "noise_likelihood": "high",
+        "evidence": [
+          "Public training evidence only.",
+          "The code diff added a numeric_candidate_arbitrator helper and an evaluation.py hook only after successful numeric_solver results; no broad finalizer or downstream route rewrite was implemented.",
+          "Across 150 training traces, numeric_candidate_arbitrator was not activated on 139 rows, activated but fell back on 10 rows, and replacement_used was true on only 1 row.",
+          "All 10 activated fallback rows had fallback_reason=decision_keep_baseline; their aggregate score movement was zero, with one improvement, two regressions, and seven unchanged rows.",
+          "The only replacement_used row was in Semiconductors and had unchanged training score, so there is no observed positive causal replacement.",
+          "Rows unrelated to the new mechanism accounted for the net regression: non-relevant or non-numeric-success rows contributed about -622.77 raw score points.",
+          "The positive Superconductivity topic movement had zero arbitrator activations, so it is best treated as rerun noise or an indirect existing-route effect rather than a causal P001 win.",
+          "Prediction text changed on 149 of 150 training rows even though the code change was narrow, indicating high run-to-run generation variance outside the new mechanism."
+        ]
+      },
+      "positive_slices": [
+        {
+          "slice": "Superconductivity topic",
+          "evidence": "Seed improved by +2.70 with accuracy unchanged, but traces show zero numeric_candidate_arbitrator activations in this topic.",
+          "causal": false,
+          "salvageable": false
+        },
+        {
+          "slice": "Activated arbitrator fallback rows",
+          "evidence": "Among 10 activated fallback rows, one row improved and two regressed, but all had replacement_used=false and chosen_route=baseline_numeric_solver; aggregate movement was zero.",
+          "causal": false,
+          "salvageable": false
+        }
+      ],
+      "negative_slices": [
+        {
+          "slice": "Magnetism topic",
+          "evidence": "Seed fell by -6.98 and accuracy by -9.09 with no arbitrator activation; route counts shifted among formula_evidence, dense_formula_backoff, and direct_chat.",
+          "likely_cause": "Existing-route rerun variance, not the new numeric arbitration mechanism."
+        },
+        {
+          "slice": "Semiconductors topic",
+          "evidence": "Seed fell by -5.12 and accuracy by -6.06. The arbitrator activated 10 times but fell back 9 times, and its only replacement was score-neutral.",
+          "likely_cause": "The risk gate identified semiconductor numeric cases, but formula-backed arbitration rarely produced acceptable replacements; regressions came from kept numeric outputs and existing route changes."
+        },
+        {
+          "slice": "Numeric answer type",
+          "evidence": "Numeric average score fell from 39.00 to 28.33. The active arbitrator subset netted zero, so the numeric loss was not caused by successful replacements.",
+          "likely_cause": "Unstable numeric_solver and formula-to-numeric route outcomes, with no effective replacement source to correct bad numeric submissions."
+        },
+        {
+          "slice": "Others topic",
+          "evidence": "Seed fell by -4.42 despite one activated fallback row improving; the topic had broader direct_chat and dense_formula_backoff regressions outside the new mechanism.",
+          "likely_cause": "Non-causal rerun variation in existing routes."
+        },
+        {
+          "slice": "Theoretical Foundations topic",
+          "evidence": "Seed fell by -3.91 with zero arbitrator activation; movement came from route/output changes in existing direct, dense, formula, and numeric paths.",
+          "likely_cause": "Existing-route variance unrelated to P001."
+        }
+      ],
+      "salvage_recommendation": {
+        "decision": "do_not_salvage",
+        "rationale": "There is no narrow causal positive slice. The only replacement was score-neutral, activated fallbacks netted zero, and the only strong positive topic had no activation. The mechanism added an extra LLM arbitration step but did not convert weak numeric successes into reliably better submitted answers.",
+        "candidate_next_experiment": "do_not_salvage"
+      },
+      "do_not_repeat": [
+        "Do not treat topic-level gains as salvageable unless traces show replacement_used or submitted-route changes that causally explain the gain.",
+        "Do not add an LLM arbitration layer after numeric_solver when it mostly returns decision_keep_baseline and produces almost no accepted replacements.",
+        "Do not broaden semiconductor numeric risk gates without a stronger correctness source that can actually replace bad numeric outputs.",
+        "Do not infer improvement from rerun movement in unchanged formula_evidence, dense_formula_backoff, direct_chat, or numeric_solver paths.",
+        "Do not repeat low-ceiling route-surface work where the proposed mechanism is trace-visible but score-neutral."
+      ],
+      "report_path": "workspace/runs/run_000018/analysis/attribution_public.json",
+      "markdown_path": "workspace/runs/run_000018/analysis/attribution_public.md"
+    },
+    {
+      "candidate_run_id": "run_000017",
+      "baseline_run_id": "run_000016",
+      "generated_at": "2026-06-11T08:35:53Z",
+      "status": "completed",
+      "selected_proposal": {
+        "id": "P002",
+        "title": "Direct fallback passage retrieval solver",
+        "mechanism_family": "direct_fallback_passage_retrieval_grounding",
+        "mechanism_group": "retrieval_grounding",
+        "intervention_layer": "direct_fallback_rag_solver"
+      },
+      "score_summary": {
+        "train": {
+          "baseline_seed": 56.8,
+          "candidate_seed": 52.08,
+          "delta_seed": -4.72,
+          "baseline_acc": 49.33,
+          "candidate_acc": 46.67,
+          "delta_acc": -2.66
+        },
+        "topic_deltas": [
+          {
+            "topic": "Magnetism",
+            "metric": "seed",
+            "delta": -16.03,
+            "interpretation": "Largest negative topic movement; regressions were mostly on unchanged helper or fallback routes, not successful direct-passage retrieval."
+          },
+          {
+            "topic": "Others",
+            "metric": "seed",
+            "delta": -5.33,
+            "interpretation": "Negative movement included the only score-moving accepted direct-passage helper output, which regressed from partial credit to zero."
+          },
+          {
+            "topic": "Semiconductors",
+            "metric": "seed",
+            "delta": -1.55,
+            "interpretation": "Small negative movement; direct-passage activations in this topic fell back or were not considered."
+          },
+          {
+            "topic": "Strongly Correlated Systems",
+            "metric": "seed",
+            "delta": 0.0,
+            "interpretation": "No net movement; one accepted direct-passage helper output kept an already-correct baseline score."
+          },
+          {
+            "topic": "Superconductivity",
+            "metric": "seed",
+            "delta": 15.12,
+            "interpretation": "Only strong positive topic movement, but the improved records did not come from accepted direct-passage helper answers."
+          },
+          {
+            "topic": "Theoretical Foundations",
+            "metric": "seed",
+            "delta": -6.23,
+            "interpretation": "Negative movement concentrated in expression and numeric records where the new helper declined or was not involved."
+          }
+        ]
+      },
+      "causal_assessment": {
+        "primary_cause": "The candidate added a broad final-fallback passage retrieval path, but public traces show it almost always declined or failed validation and rarely changed submitted answers. The only score-moving accepted direct-passage output was negative, while most topic movement came from unchanged helper or fallback chat variability.",
+        "confidence": "high",
+        "new_logic_used": true,
+        "noise_likelihood": "high",
+        "evidence": [
+          "Public training evidence only.",
+          "The code change added a new direct-passage solver and a final-fallback routing hook; the existing numeric, formula, dense-formula, semiconductor, and physics-constant helper files were unchanged between the two snapshots.",
+          "Trace aggregate: direct_passage_retrieval activated on 64 of 150 training records, but helper_used was true on only 2 records.",
+          "Among activated records that did not use the helper, fallback reasons were dominated by selection_declined on 55 records, plus invalid_json on 3 records, solution_low_confidence on 2 records, and non_numeric_value on 2 records.",
+          "The 2 helper-used records averaged candidate score 50.0 versus baseline score 74.44; one regressed from partial credit to zero and one was unchanged.",
+          "Superconductivity improved by 15.12 seed points, but none of the improved Superconductivity records were accepted direct-passage helper outputs."
+        ]
+      },
+      "positive_slices": [
+        {
+          "slice": "Superconductivity aggregate topic movement",
+          "evidence": "Superconductivity improved from 62.02 to 77.14 seed and from 56.25 to 75.0 acc, with four improved records and no regressions. Trace routing shows those improvements came from formula_evidence or baseline direct_chat fallback paths; direct_passage_retrieval either was not considered or declined before fallback.",
+          "causal": false,
+          "salvageable": false
+        }
+      ],
+      "negative_slices": [
+        {
+          "slice": "Magnetism",
+          "evidence": "Magnetism fell from 79.22 to 63.19 seed and from 72.73 to 57.58 acc. Six records regressed and one improved; four regressed records had direct-passage activation followed by selection_declined, and two were on paths where the new helper was not considered.",
+          "likely_cause": "The new retrieval path did not supply accepted evidence-grounded answers on this topic, so the observed loss is best attributed to fallback/chat variability and unchanged helper route variability rather than a useful P002 mechanism."
+        },
+        {
+          "slice": "Accepted direct-passage helper outputs",
+          "evidence": "Only two training records used the new helper. Their average score delta was -24.44; one accepted helper answer regressed to zero while the other preserved an already-correct score.",
+          "likely_cause": "The acceptance gate allowed at least one broad passage-grounded answer without enough correctness support, showing direct harm rather than a narrow reusable gain."
+        },
+        {
+          "slice": "Activated direct-passage fallback records",
+          "evidence": "Sixty-two records activated direct_passage_retrieval but then fell back to the old direct-chat path. These had 8 regressions, 3 improvements, and 51 unchanged scores; selection_declined accounted for 55 of the fallback activations.",
+          "likely_cause": "The retrieval layer was broad but usually non-causal: it added selection attempts without changing the submitted answer path, so score movement in this slice is likely noise or indirect API variability."
+        },
+        {
+          "slice": "Expression and numeric records outside accepted direct-passage use",
+          "evidence": "Expression records fell by 7.12 average score points and numeric records fell by 3.33. Most changed records in these answer types were routed through unchanged formula, dense-formula, numeric, or direct-chat fallback paths.",
+          "likely_cause": "The candidate did not change the earlier helper implementations, so these losses are not evidence that final-fallback passage retrieval solved the targeted weakness."
+        }
+      ],
+      "salvage_recommendation": {
+        "decision": "do_not_salvage",
+        "rationale": "There is no positive causal slice for P002 in public training evidence. The helper was accepted on only two records, produced no score improvement, and caused the only score-moving accepted-helper regression. The strong positive topic movement is non-causal because it came from paths where the new mechanism was not accepted.",
+        "candidate_next_experiment": "do_not_salvage"
+      },
+      "do_not_repeat": [
+        "Do not treat broad final-fallback passage retrieval activation as evidence of improvement when the selector usually declines and submitted answers come from unchanged direct_chat.",
+        "Do not accept medium-confidence single-source passage solutions in broad fallback topics without stronger answer-type-specific validation.",
+        "Do not salvage topic-level gains unless traces show the new mechanism actually changed submitted answers on the improved records.",
+        "Do not re-run the same passage-retrieval family without a shadow-mode analysis showing that helper_used cases have positive score deltas."
+      ],
+      "report_path": "workspace/runs/run_000017/analysis/attribution_public.json",
+      "markdown_path": "workspace/runs/run_000017/analysis/attribution_public.md"
+    }
+  ]
+}

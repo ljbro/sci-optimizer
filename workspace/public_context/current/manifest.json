@@ -1,6 +1,6 @@
 {
   "schema_version": "public_context_manifest.v1",
-  "generated_at": "2026-06-07T11:51:17.444159+00:00",
+  "generated_at": "2026-06-11T11:04:24.596845+00:00",
   "manifest": "workspace/public_context/current/manifest.json",
   "context_dir": "workspace/public_context/current",
   "readme": "workspace/public_context/current/README.md",
@@ -8,6 +8,8 @@
   "run_index": "workspace/public_context/current/run_index.json",
   "change_history": "workspace/public_context/current/change_history.md",
   "change_history_json": "workspace/public_context/current/change_history.json",
+  "attribution_history": "workspace/public_context/current/attribution_history.md",
+  "attribution_history_json": "workspace/public_context/current/attribution_history.json",
   "family_history": "workspace/public_context/current/family_history.json",
   "resources": "workspace/public_context/current/resources.json",
   "artifact_map": "workspace/public_context/current/artifact_map.json"

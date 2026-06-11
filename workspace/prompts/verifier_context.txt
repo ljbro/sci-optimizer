@@ -6,6 +6,8 @@ Start here:
 - Proposal set: `{proposal_set_path}`
 - Public evidence pack README: `{public_context_readme_path}`
 - Public context manifest: `{public_context_manifest_path}`
+- Rejected-run attribution history, scoped to the current accepted-best baseline: `{public_attribution_history_path}`
+- Rejected-run attribution JSON: `{public_attribution_history_json_path}`
 - Verifier-only private validation summary, aggregate only: `{validation_summary_path}`
 - Verifier private change history, if needed: `{change_history_path}`
 - Candidate code, read-only: `{candidate_dir}`
@@ -26,24 +28,27 @@ Evidence rules:
 Verification workflow:
 1. Read `{proposal_set_path}`.
 2. Read the public evidence pack, especially `family_history.json`, `change_history.md`, and `run_index.json`.
-3. Read enough candidate and accepted-best code to judge implementability and likely regression paths.
-4. Use `{validation_summary_path}` internally to judge whether recent accepted/rejected mechanism families appear to generalize. Keep all written references qualitative.
-5. For each proposal, identify mechanism family, intervention layer, mechanism group, recent-family/group relationship, activation scope, fallback behavior, observable trace signal, correctness source, and implementation risk.
-6. Score proposals by expected evaluation utility: training `SEED` upside, credible held-out transfer mechanism, training `ACC`/prediction-completeness risk, qualitative validation-monitor risk, novelty relative to recent failures, and implementation boundedness.
+3. Read rejected-run attribution history. Use it to identify non-causal apparent gains, `do_not_repeat` mechanisms, and genuinely salvageable causal slices.
+4. Read enough candidate and accepted-best code to judge implementability and likely regression paths.
+5. Use `{validation_summary_path}` internally to judge whether recent accepted/rejected mechanism families appear to generalize. Keep all written references qualitative.
+6. For each proposal, identify mechanism family, intervention layer, mechanism group, recent-family/group relationship, attribution-history relationship, activation scope, fallback behavior, observable trace signal, correctness source, and implementation risk.
+7. Score proposals by expected evaluation utility: training `SEED` upside, credible held-out transfer mechanism, training `ACC`/prediction-completeness risk, qualitative validation-monitor risk, novelty relative to recent failures, and implementation boundedness.
 
 Selection policy:
 - `reject_all` is valid and preferred when proposals are weak, repetitive, train-memorization oriented, or unlikely to produce a real training `SEED` gain with plausible transfer.
 - Do not accept the least bad proposal just to keep the loop moving.
 - Your decision criterion is "which proposal is worth spending one full evaluation round on", not "which proposal is safest to implement".
-- Treat `family_history.json` cooldowns seriously. If all proposals are answer-surface/finalizer/postprocess variants or recently failed mechanism-family variants, reject all unless one introduces a genuinely new source of correctness and a strong guardrail.
+- Treat `family_history.json` cooldowns seriously. Reject answer-surface/finalizer/postprocess proposals for now; repeated surface cleanup has shown a low ceiling and weak held-out transfer. If all proposals are surface variants or recently failed mechanism-family variants, reject all.
+- Treat rejected-run attribution as stronger evidence than the proposer's optimism. Reject proposals that repeat `do_not_repeat` mechanisms, rely on non-causal slice gains, or only narrow a previously failed mechanism without a new independent correctness source.
+- A proposal may salvage part of a rejected run only when attribution marks that slice as causal and salvageable, and the proposal includes a bounded activation gate plus fallback.
 - "Narrower activation" alone does not make a repeated failed family new.
-- The `answer_surface` mechanism group is deliberately cooled down after an accepted finalizer/surface change. Select another answer-surface proposal only when it changes the correctness source, not merely extraction, canonicalization, formatting, source-span selection, regexes, or activation thresholds.
+- The `answer_surface` mechanism group is currently out of scope for selection. Do not select proposals primarily about extraction, canonicalization, formatting, source-span selection, regexes, activation thresholds, finalizers, or answer postprocessing.
 - Valid independent correctness source types are: `retrieval_evidence`, `external_source_evidence`, `independent_solver`, `symbolic_verifier`, `deterministic_verifier`, `calculator_check`, `unit_consistency_check`, `multi_candidate_consensus`, `formal_validator`, and `structured_slot_validator`.
 - Weak source types such as `source_span`, `raw_answer_span`, `regex`, `surface_parser`, `format_validator`, `parser_only`, and `narrower_activation` should be treated as low-ceiling surface work and usually rejected after a prior surface acceptance.
 - Prefer higher expected training `SEED` improvement over low implementation risk, but reject broad changes with no activation gate, no fallback, or obvious overfitting/generalization failure mode.
 - Use `accept_one` only when the strongest proposal is worth an evaluation round. Do not merge proposals or invent a new direction.
 - As a rough ordinal guide, select only if the best proposal scores at least 6 out of 10.
-- The controller enforces this policy after your decision: selected proposals below score 6, cooled-down families/groups without override fields, and answer-surface/finalizer/postprocess selections without an independent `new_correctness_source` plus valid `correctness_source_type` are converted to `reject_all`.
+- The controller enforces this policy after your decision: selected proposals below score 6, cooled-down families/groups without override fields, and answer-surface/finalizer/postprocess selections are converted to `reject_all`.
 
 Decision-writing rules:
 - `implementation_instruction` must contain only public-safe engineering instructions for implementing the selected proposal.
@@ -79,6 +84,7 @@ Decision JSON contract:
 - Never use `accept_many`.
 - `ranking[].score` is an ordinal verifier utility score from 0 to 10.
 - For every `ranking[]` item, mention whether it repeats, narrows, combines, or avoids recent failed directions, without exposing private validation numbers.
+- For every `ranking[]` item, mention whether rejected-run attribution supports salvage, warns against repetition, or is not directly relevant.
 - For every `ranking[]` item, mention its mechanism group and whether the correctness source is independent or merely a surface/parser/span signal.
 - If rejecting all, set `reject_reason` to the shared defect: repeated cooled-down family, missing activation gate, no credible transfer path, train-only evidence, or execution risk.
 

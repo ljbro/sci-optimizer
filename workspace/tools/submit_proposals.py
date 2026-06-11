@@ -49,27 +49,6 @@ SURFACE_MARKERS = (
     "numeric_scalar_extractor",
     "scalar_extractor",
 )
-INDEPENDENT_CORRECTNESS_SOURCE_TYPES = {
-    "retrieval_evidence",
-    "external_source_evidence",
-    "independent_solver",
-    "symbolic_verifier",
-    "deterministic_verifier",
-    "calculator_check",
-    "unit_consistency_check",
-    "multi_candidate_consensus",
-    "formal_validator",
-    "structured_slot_validator",
-}
-WEAK_CORRECTNESS_SOURCE_TYPES = {
-    "source_span",
-    "raw_answer_span",
-    "regex",
-    "surface_parser",
-    "format_validator",
-    "parser_only",
-    "narrower_activation",
-}
 REQUIRED_FIELDS = {
     "id",
     "title",
@@ -199,17 +178,6 @@ def correctness_source_type(proposal: dict) -> str:
         or impact.get("new_correctness_source_type")
         or proposal.get("correctness_source_type")
     )
-
-
-def has_independent_correctness_source(proposal: dict) -> bool:
-    impact = proposal.get("expected_impact") or {}
-    source = str(impact.get("new_correctness_source") or "").strip()
-    source_type = correctness_source_type(proposal)
-    if not source:
-        return False
-    if source_type in WEAK_CORRECTNESS_SOURCE_TYPES:
-        return False
-    return source_type in INDEPENDENT_CORRECTNESS_SOURCE_TYPES
 
 
 def add_taxonomy_metadata(proposal: dict) -> dict:
@@ -446,21 +414,11 @@ def validate_proposal_diversity(
         )
 
     surface_ids = [proposal["id"] for proposal in proposals if proposal.get("is_answer_surface")]
-    if len(surface_ids) > 1:
+    if surface_ids:
         raise ValueError(
-            "Proposal diversity policy allows at most 1 answer-surface/finalizer/postprocess proposal; "
+            "Proposal diversity policy currently forbids answer-surface/finalizer/postprocess proposals; "
             f"got {surface_ids}."
         )
-    for proposal in proposals:
-        if not proposal.get("is_answer_surface"):
-            continue
-        if not has_independent_correctness_source(proposal):
-            source_type = correctness_source_type(proposal) or "<missing>"
-            raise ValueError(
-                f"{proposal['id']} is answer-surface/finalizer/postprocess and must include "
-                "expected_impact.new_correctness_source plus expected_impact.correctness_source_type "
-                f"from {sorted(INDEPENDENT_CORRECTNESS_SOURCE_TYPES)}; got {source_type!r}."
-            )
 
     cooled_families = cooldown_families(family_history)
     cooled_groups = cooldown_groups(family_history)
@@ -483,10 +441,6 @@ def validate_proposal_diversity(
                 f"{proposal['id']} targets cooled-down mechanism_family={family!r}/mechanism_group={group!r} "
                 "and must include "
                 f"expected_impact fields {sorted(COOLDOWN_OVERRIDE_FIELDS)}; missing {missing}."
-            )
-        if proposal.get("is_answer_surface") and not has_independent_correctness_source(proposal):
-            raise ValueError(
-                f"{proposal['id']} targets cooled-down answer-surface work without an independent correctness source."
             )
     if len(cooled_proposals) > 1:
         raise ValueError(

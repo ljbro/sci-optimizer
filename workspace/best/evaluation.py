@@ -11,17 +11,9 @@ from datetime import datetime, timezone
 from pathlib import Path
 from tqdm import tqdm
 
-try:
-    from rag_grounding import build_grounded_input, default_retrieval_trace
-    RAG_IMPORT_ERROR = None
-except Exception as exc:
-    build_grounded_input = None
-    RAG_IMPORT_ERROR = f"{type(exc).__name__}: {exc}"
-
 
 MAX_TOKEN = 16384
 DEFAULT_MODEL = "gpt-5.5"
-MAX_REQUEST_CHARS = 60000
 MODEL_ALIASES = {
     "gpt5.5": "gpt-5.5",
 }
@@ -41,26 +33,25 @@ def utc_now():
 def load_api_config(api_key_file):
     """Load an OpenAI-compatible API config without logging secrets."""
     path = Path(api_key_file)
-    config = {}
-    if path.exists():
-        with path.open(encoding="utf-8") as f:
-            config = json.load(f)
+    if not path.exists():
+        raise FileNotFoundError(f"API key file not found: {path}")
+
+    with path.open(encoding="utf-8") as f:
+        config = json.load(f)
 
     api_key = (
         config.get("api_key")
         or config.get("key")
         or config.get("OPENAI_API_KEY")
         or os.environ.get("OPENAI_API_KEY")
-        or os.environ.get("AIGW_API_KEY")
     )
     if not api_key:
-        raise ValueError(f"No API key found in environment or {path}; expected OPENAI_API_KEY, AIGW_API_KEY, 'key', or 'api_key'.")
+        raise ValueError(f"No API key found in {path}; expected 'key' or 'api_key'.")
 
     base_url = (
         config.get("base_url")
         or config.get("url")
         or os.environ.get("OPENAI_BASE_URL")
-        or os.environ.get("AIGW_BASE_URL")
         or "https://api.openai.com/v1"
     )
     model = config.get("model")
@@ -100,54 +91,6 @@ def build_user_input(item):
     symbol_dict = item.get("symbol", "")
     symbol_prompt = "Here are the relevant symbols:\n" + symbol_dict
     return question, question + "\n" + symbol_prompt
-
-
-def baseline_retrieval_trace(fallback_reason):
-    if RAG_IMPORT_ERROR is None:
-        return default_retrieval_trace(fallback_reason)
-    return {
-        "retrieval_enabled": False,
-        "retrieval_used": False,
-        "retriever_modes": [],
-        "top_doc_ids": [],
-        "top_scores": [],
-        "selected_chunk_types": [],
-        "evidence_char_count": 0,
-        "fallback_reason": fallback_reason,
-    }
-
-
-def apply_retrieval_grounding(args, item, full_input):
-    if args.disable_rag:
-        return full_input, baseline_retrieval_trace("disabled_by_cli")
-    if build_grounded_input is None:
-        return full_input, baseline_retrieval_trace(f"rag_import_failed:{RAG_IMPORT_ERROR}")
-
-    try:
-        grounded_input, retrieval_trace = build_grounded_input(
-            item,
-            full_input,
-            index_dir=args.rag_index_dir,
-            bge_dir=args.bge_m3_dir,
-            max_chunks=args.rag_max_chunks,
-            max_evidence_chars=args.rag_max_evidence_chars,
-            time_budget_seconds=args.rag_time_budget,
-        )
-    except Exception as exc:
-        return full_input, baseline_retrieval_trace(f"retrieval_exception:{type(exc).__name__}")
-
-    if len(grounded_input) > args.max_request_chars:
-        trace = dict(retrieval_trace or baseline_retrieval_trace("request_too_large"))
-        trace.update(
-            {
-                "retrieval_used": False,
-                "evidence_char_count": 0,
-                "fallback_reason": "request_too_large",
-                "prompt_char_count": len(grounded_input),
-            }
-        )
-        return full_input, trace
-    return grounded_input, retrieval_trace or baseline_retrieval_trace("missing_retrieval_trace")
 
 
 def build_messages(full_input):
@@ -200,14 +143,21 @@ def post_json(url, payload, api_key, timeout):
         raise RuntimeError(f"API request failed with HTTP {e.code}: {body[:1000]}") from e
 
 
-def call_chat_completions_once(args, api_config, full_input, n=1):
+def call_chat_messages_once(
+    args,
+    api_config,
+    messages,
+    n=1,
+    max_tokens=None,
+    temperature=None,
+    top_p=None,
+):
     payload = {
         "model": args.model,
-        "messages": build_messages(full_input),
-        "temperature": args.temperature,
-        "top_p": args.top_p,
-        "max_tokens": args.max_tokens,
-        "stream": False,
+        "messages": messages,
+        "temperature": args.temperature if temperature is None else temperature,
+        "top_p": args.top_p if top_p is None else top_p,
+        "max_tokens": args.max_tokens if max_tokens is None else max_tokens,
     }
     if n > 1:
         payload["n"] = n
@@ -249,6 +199,15 @@ def call_chat_completions_once(args, api_config, full_input, n=1):
             time.sleep(sleep_seconds)
 
     raise last_error
+
+
+def call_chat_completions_once(args, api_config, full_input, n=1):
+    return call_chat_messages_once(
+        args,
+        api_config,
+        build_messages(full_input),
+        n=n,
+    )
 
 
 def call_chat_completions(args, api_config, full_input):
@@ -306,6 +265,135 @@ def write_records(path, records):
             f.write(json.dumps(record, ensure_ascii=False) + "\n")
 
 
+def default_numeric_trace(
+    activation_reason="not_activated",
+    fallback_reason=None,
+    baseline_path_used=True,
+):
+    return {
+        "numeric_solver_used": False,
+        "activation_reason": activation_reason,
+        "extracted_target": None,
+        "constants_used": [],
+        "safe_expression": None,
+        "computed_value": None,
+        "unit_check_status": None,
+        "verification_confidence": None,
+        "fallback_reason": fallback_reason,
+        "baseline_path_used": baseline_path_used,
+    }
+
+
+def default_semiconductor_trace(
+    activation_reason="not_activated",
+    fallback_reason=None,
+    baseline_path_used=True,
+):
+    return {
+        "activated": False,
+        "activation_reason": activation_reason,
+        "route_reason": activation_reason,
+        "helper_used": False,
+        "status": "not_activated",
+        "query_terms": [],
+        "top_sources": [],
+        "top_source_ids": [],
+        "selected_evidence_ids": [],
+        "formula_slots": [],
+        "constants": [],
+        "evidence_confidence": None,
+        "safe_expression": None,
+        "computed_value": None,
+        "fallback_reason": fallback_reason,
+        "baseline_path_used": baseline_path_used,
+    }
+
+
+def default_formula_trace(
+    activation_reason="not_activated",
+    fallback_reason=None,
+    baseline_path_used=True,
+):
+    return {
+        "activated": False,
+        "activation_reason": activation_reason,
+        "topic_profile": None,
+        "query_terms": [],
+        "selected_doc_ids": [],
+        "selected_formula_ids": [],
+        "symbol_overlap": None,
+        "evidence_confidence": None,
+        "safe_expression": None,
+        "computed_value": None,
+        "fallback_reason": fallback_reason,
+        "baseline_path_used": baseline_path_used,
+        "fallback_handled_by": None,
+        "helper_used": False,
+        "status": "not_activated",
+        "top_sources": [],
+        "top_formula_ids": [],
+        "formula_slots": [],
+        "target_quantity": None,
+    }
+
+
+def default_dense_formula_backoff_trace(
+    activation_reason="not_activated",
+    fallback_reason=None,
+    baseline_path_used=True,
+):
+    return {
+        "activated": False,
+        "activation_reason": activation_reason,
+        "retrieval_mode": None,
+        "top_formula_ids": [],
+        "dense_scores": [],
+        "selected_formula_ids": [],
+        "symbol_overlap": None,
+        "target_quantity": None,
+        "evidence_confidence": None,
+        "helper_used": False,
+        "fallback_reason": fallback_reason,
+        "baseline_path_used": baseline_path_used,
+        "status": "not_activated",
+        "query_terms": [],
+        "top_sources": [],
+        "formula_slots": [],
+        "safe_expression": None,
+        "computed_value": None,
+    }
+
+
+def default_semiconductor_route_arbitrator_trace(
+    activation_reason="not_activated",
+    fallback_reason=None,
+    baseline_route=None,
+    baseline_path_used=True,
+):
+    return {
+        "activated": False,
+        "activation_reason": activation_reason,
+        "high_risk_reasons": [],
+        "baseline_route": baseline_route,
+        "candidate_route": None,
+        "query_terms": [],
+        "top_source_ids": [],
+        "top_formula_ids": [],
+        "selected_source_ids": [],
+        "selected_formula_ids": [],
+        "target_quantity": None,
+        "unit_check_status": None,
+        "computed_value": None,
+        "safe_expression": None,
+        "evidence_confidence": None,
+        "replacement_used": False,
+        "fallback_reason": fallback_reason,
+        "helper_used": False,
+        "status": "not_activated",
+        "baseline_path_used": baseline_path_used,
+    }
+
+
 def write_trace(
     traces_dir,
     run_id,
@@ -342,8 +430,26 @@ def write_trace(
             "errors": api_result.get("errors", []),
         },
         "prediction_record": prediction_record,
-        "retrieval": api_result.get("retrieval")
-        or baseline_retrieval_trace("missing_retrieval_trace"),
+        "numeric_solver": api_result.get(
+            "numeric_solver",
+            default_numeric_trace(),
+        ),
+        "formula_evidence": api_result.get(
+            "formula_evidence",
+            default_formula_trace(),
+        ),
+        "dense_formula_backoff": api_result.get(
+            "dense_formula_backoff",
+            default_dense_formula_backoff_trace(),
+        ),
+        "semiconductor_evidence": api_result.get(
+            "semiconductor_evidence",
+            default_semiconductor_trace(),
+        ),
+        "semiconductor_route_arbitrator": api_result.get(
+            "semiconductor_route_arbitrator",
+            default_semiconductor_route_arbitrator_trace(),
+        ),
         "runtime": {
             "started_at": started_at,
             "finished_at": finished_at,
@@ -385,21 +491,383 @@ def prediction_record(item, question, answers):
     }
 
 
+def try_numeric_solver(args, api_config, item, question, full_input):
+    try:
+        from numeric_solver import run_numeric_solver
+    except Exception as exc:
+        metadata = default_numeric_trace(
+            activation_reason="helper_import_failed",
+            fallback_reason=f"helper_import_failed:{exc}",
+            baseline_path_used=True,
+        )
+        return None, metadata
+
+    try:
+        result = run_numeric_solver(
+            args,
+            api_config,
+            item,
+            question,
+            full_input,
+            call_chat_messages_once,
+        )
+    except Exception as exc:
+        metadata = default_numeric_trace(
+            activation_reason="helper_exception",
+            fallback_reason=f"helper_exception:{exc}",
+            baseline_path_used=True,
+        )
+        return None, metadata
+
+    metadata = result.get("metadata") or default_numeric_trace()
+    if result.get("ok") and result.get("api_result"):
+        api_result = result["api_result"]
+        api_result["numeric_solver"] = metadata
+        return api_result, metadata
+
+    metadata["baseline_path_used"] = True
+    fallback_reason = result.get("fallback_reason")
+    if fallback_reason and fallback_reason != "not_activated":
+        metadata["fallback_reason"] = fallback_reason
+    return None, metadata
+
+
+def try_formula_evidence_solver(
+    args,
+    api_config,
+    item,
+    question,
+    full_input,
+    numeric_trace,
+):
+    try:
+        from formula_evidence_solver import run_formula_evidence_solver
+    except Exception as exc:
+        metadata = default_formula_trace(
+            activation_reason="helper_import_failed",
+            fallback_reason=f"helper_import_failed:{exc}",
+            baseline_path_used=True,
+        )
+        return None, metadata
+
+    try:
+        result = run_formula_evidence_solver(
+            args,
+            api_config,
+            item,
+            question,
+            full_input,
+            numeric_trace,
+            call_chat_messages_once,
+        )
+    except Exception as exc:
+        metadata = default_formula_trace(
+            activation_reason="helper_exception",
+            fallback_reason=f"helper_exception:{exc}",
+            baseline_path_used=True,
+        )
+        return None, metadata
+
+    metadata = result.get("metadata") or default_formula_trace()
+    if result.get("ok") and result.get("api_result"):
+        api_result = result["api_result"]
+        api_result["formula_evidence"] = metadata
+        return api_result, metadata
+
+    metadata["baseline_path_used"] = True
+    fallback_reason = result.get("fallback_reason")
+    if fallback_reason and fallback_reason != "not_activated":
+        metadata["fallback_reason"] = fallback_reason
+    return None, metadata
+
+
+def try_dense_formula_backoff_solver(
+    args,
+    api_config,
+    item,
+    question,
+    full_input,
+    numeric_trace,
+    formula_trace,
+):
+    try:
+        from dense_formula_backoff_solver import run_dense_formula_backoff_solver
+    except Exception as exc:
+        metadata = default_dense_formula_backoff_trace(
+            activation_reason="helper_import_failed",
+            fallback_reason=f"helper_import_failed:{exc}",
+            baseline_path_used=True,
+        )
+        return None, metadata
+
+    try:
+        result = run_dense_formula_backoff_solver(
+            args,
+            api_config,
+            item,
+            question,
+            full_input,
+            numeric_trace,
+            formula_trace,
+            call_chat_messages_once,
+        )
+    except Exception as exc:
+        metadata = default_dense_formula_backoff_trace(
+            activation_reason="helper_exception",
+            fallback_reason=f"helper_exception:{exc}",
+            baseline_path_used=True,
+        )
+        return None, metadata
+
+    metadata = result.get("metadata") or default_dense_formula_backoff_trace()
+    if result.get("ok") and result.get("api_result"):
+        api_result = result["api_result"]
+        api_result["dense_formula_backoff"] = metadata
+        return api_result, metadata
+
+    metadata["baseline_path_used"] = True
+    fallback_reason = result.get("fallback_reason")
+    if fallback_reason and fallback_reason != "not_activated":
+        metadata["fallback_reason"] = fallback_reason
+    return None, metadata
+
+
+def try_semiconductor_evidence_solver(
+    args,
+    api_config,
+    item,
+    question,
+    full_input,
+    numeric_trace,
+):
+    try:
+        from semiconductor_evidence_solver import run_semiconductor_evidence_solver
+    except Exception as exc:
+        metadata = default_semiconductor_trace(
+            activation_reason="helper_import_failed",
+            fallback_reason=f"helper_import_failed:{exc}",
+            baseline_path_used=True,
+        )
+        return None, metadata
+
+    try:
+        result = run_semiconductor_evidence_solver(
+            args,
+            api_config,
+            item,
+            question,
+            full_input,
+            numeric_trace,
+            call_chat_messages_once,
+        )
+    except Exception as exc:
+        metadata = default_semiconductor_trace(
+            activation_reason="helper_exception",
+            fallback_reason=f"helper_exception:{exc}",
+            baseline_path_used=True,
+        )
+        return None, metadata
+
+    metadata = result.get("metadata") or default_semiconductor_trace()
+    if result.get("ok") and result.get("api_result"):
+        api_result = result["api_result"]
+        api_result["semiconductor_evidence"] = metadata
+        return api_result, metadata
+
+    metadata["baseline_path_used"] = True
+    fallback_reason = result.get("fallback_reason")
+    if fallback_reason and fallback_reason != "not_activated":
+        metadata["fallback_reason"] = fallback_reason
+    return None, metadata
+
+
+def try_semiconductor_route_arbitrator(
+    args,
+    api_config,
+    item,
+    question,
+    full_input,
+    numeric_trace,
+    formula_trace,
+    baseline_api_result,
+    baseline_route,
+):
+    try:
+        from semiconductor_route_arbitrator import run_semiconductor_route_arbitrator
+    except Exception as exc:
+        metadata = default_semiconductor_route_arbitrator_trace(
+            activation_reason="helper_import_failed",
+            fallback_reason=f"helper_import_failed:{exc}",
+            baseline_route=baseline_route,
+            baseline_path_used=True,
+        )
+        return None, metadata
+
+    try:
+        result = run_semiconductor_route_arbitrator(
+            args,
+            api_config,
+            item,
+            question,
+            full_input,
+            numeric_trace,
+            formula_trace,
+            baseline_api_result,
+            baseline_route,
+            call_chat_messages_once,
+        )
+    except Exception as exc:
+        metadata = default_semiconductor_route_arbitrator_trace(
+            activation_reason="helper_exception",
+            fallback_reason=f"helper_exception:{exc}",
+            baseline_route=baseline_route,
+            baseline_path_used=True,
+        )
+        return None, metadata
+
+    metadata = result.get("metadata") or default_semiconductor_route_arbitrator_trace(
+        baseline_route=baseline_route
+    )
+    if result.get("ok") and result.get("api_result"):
+        api_result = result["api_result"]
+        api_result["semiconductor_route_arbitrator"] = metadata
+        return api_result, metadata
+
+    metadata["baseline_path_used"] = True
+    fallback_reason = result.get("fallback_reason")
+    if fallback_reason and fallback_reason != "not_activated":
+        metadata["fallback_reason"] = fallback_reason
+    return None, metadata
+
+
 def process_item(args, api_config, item):
     started_at = utc_now()
     started_monotonic = time.monotonic()
     question, full_input = build_user_input(item)
-    full_input, retrieval_trace = apply_retrieval_grounding(args, item, full_input)
     error = None
+    numeric_trace = default_numeric_trace()
+    formula_trace = default_formula_trace()
+    dense_formula_trace = default_dense_formula_backoff_trace()
+    semiconductor_trace = default_semiconductor_trace()
+    semiconductor_route_trace = default_semiconductor_route_arbitrator_trace()
     try:
-        api_result = call_chat_completions(args, api_config, full_input)
+        api_result, numeric_trace = try_numeric_solver(
+            args,
+            api_config,
+            item,
+            question,
+            full_input,
+        )
+        if api_result is None:
+            api_result, formula_trace = try_formula_evidence_solver(
+                args,
+                api_config,
+                item,
+                question,
+                full_input,
+                numeric_trace,
+            )
+            if api_result is None:
+                api_result, dense_formula_trace = try_dense_formula_backoff_solver(
+                    args,
+                    api_config,
+                    item,
+                    question,
+                    full_input,
+                    numeric_trace,
+                    formula_trace,
+                )
+                if api_result is None:
+                    api_result, semiconductor_trace = try_semiconductor_evidence_solver(
+                        args,
+                        api_config,
+                        item,
+                        question,
+                        full_input,
+                        numeric_trace,
+                    )
+                    if api_result is None:
+                        api_result = call_chat_completions(args, api_config, full_input)
+                        numeric_trace["baseline_path_used"] = True
+                        formula_trace["baseline_path_used"] = True
+                        formula_trace["fallback_handled_by"] = "direct_chat"
+                        dense_formula_trace["baseline_path_used"] = True
+                        semiconductor_trace["baseline_path_used"] = True
+                    else:
+                        formula_trace["fallback_handled_by"] = "semiconductor_evidence"
+                        dense_formula_trace["baseline_path_used"] = True
+                else:
+                    formula_trace["fallback_handled_by"] = "dense_formula_backoff"
+                    semiconductor_trace = default_semiconductor_trace(
+                        activation_reason="not_considered_dense_formula_backoff_success",
+                        baseline_path_used=False,
+                    )
+            else:
+                replacement_api_result, semiconductor_route_trace = try_semiconductor_route_arbitrator(
+                    args,
+                    api_config,
+                    item,
+                    question,
+                    full_input,
+                    numeric_trace,
+                    formula_trace,
+                    api_result,
+                    "formula_evidence",
+                )
+                if replacement_api_result is not None:
+                    api_result = replacement_api_result
+                semiconductor_trace = default_semiconductor_trace(
+                    activation_reason="not_considered_formula_evidence_success",
+                    baseline_path_used=False,
+                )
+                dense_formula_trace = default_dense_formula_backoff_trace(
+                    activation_reason="not_considered_formula_evidence_success",
+                    baseline_path_used=False,
+                )
+        else:
+            formula_trace = default_formula_trace(
+                activation_reason="not_considered_numeric_solver_success",
+                baseline_path_used=False,
+            )
+            dense_formula_trace = default_dense_formula_backoff_trace(
+                activation_reason="not_considered_numeric_solver_success",
+                baseline_path_used=False,
+            )
+            semiconductor_trace = default_semiconductor_trace(
+                activation_reason="not_considered_numeric_solver_success",
+                baseline_path_used=False,
+            )
+        api_result["numeric_solver"] = numeric_trace
+        api_result["formula_evidence"] = formula_trace
+        api_result["dense_formula_backoff"] = dense_formula_trace
+        api_result["semiconductor_evidence"] = semiconductor_trace
+        api_result["semiconductor_route_arbitrator"] = semiconductor_route_trace
         answers = api_result["answers"]
     except Exception as exc:
         error = str(exc)
         logging.exception("API inference failed for item %s", item.get("id"))
         api_result = error_api_result(args, api_config, exc)
+        numeric_trace["baseline_path_used"] = True
+        if not numeric_trace.get("fallback_reason"):
+            numeric_trace["fallback_reason"] = "api_inference_failed"
+        api_result["numeric_solver"] = numeric_trace
+        formula_trace["baseline_path_used"] = True
+        if not formula_trace.get("fallback_reason"):
+            formula_trace["fallback_reason"] = "api_inference_failed"
+        api_result["formula_evidence"] = formula_trace
+        dense_formula_trace["baseline_path_used"] = True
+        if not dense_formula_trace.get("fallback_reason"):
+            dense_formula_trace["fallback_reason"] = "api_inference_failed"
+        api_result["dense_formula_backoff"] = dense_formula_trace
+        semiconductor_trace["baseline_path_used"] = True
+        if not semiconductor_trace.get("fallback_reason"):
+            semiconductor_trace["fallback_reason"] = "api_inference_failed"
+        api_result["semiconductor_evidence"] = semiconductor_trace
+        semiconductor_route_trace["baseline_path_used"] = True
+        if not semiconductor_route_trace.get("fallback_reason"):
+            semiconductor_route_trace["fallback_reason"] = "api_inference_failed"
+        api_result["semiconductor_route_arbitrator"] = semiconductor_route_trace
         answers = []
-    api_result["retrieval"] = retrieval_trace
 
     finished_at = utc_now()
     latency_seconds = time.monotonic() - started_monotonic
@@ -508,24 +976,9 @@ def main():
     parser.add_argument('--traces-dir', type=str, default=None, help="Directory to write one trace JSON file per item.")
     parser.add_argument('--run-id', type=str, default=None, help="Run id to store in trace files.")
     parser.add_argument('--log-file', type=str, default=None, help="Exact path for the evaluation log file.")
-    parser.add_argument('--disable-rag', action='store_true', help="Disable retrieval-grounded prompt evidence.")
-    parser.add_argument('--rag-index-dir', type=str, default=None, help="Optional path to the public RAG index directory.")
-    parser.add_argument('--bge-m3-dir', type=str, default=None, help="Optional path to the local BGE-M3 directory.")
-    parser.add_argument('--rag-max-chunks', type=int, default=4, help="Maximum retrieved chunks to inject.")
-    parser.add_argument('--rag-max-evidence-chars', type=int, default=4200, help="Maximum characters of retrieved evidence to inject.")
-    parser.add_argument('--rag-time-budget', type=float, default=12.0, help="Soft per-item retrieval time budget in seconds.")
-    parser.add_argument('--max-request-chars', type=int, default=MAX_REQUEST_CHARS, help="Maximum user prompt characters after retrieval injection.")
     args = parser.parse_args()
     if args.workers < 1:
         raise ValueError("--workers must be >= 1")
-    if args.rag_max_chunks < 1:
-        raise ValueError("--rag-max-chunks must be >= 1")
-    if args.rag_max_evidence_chars < 800:
-        raise ValueError("--rag-max-evidence-chars must be >= 800")
-    if args.rag_time_budget < 1:
-        raise ValueError("--rag-time-budget must be >= 1")
-    if args.max_request_chars < 2000:
-        raise ValueError("--max-request-chars must be >= 2000")
 
     model_name = args.model.replace("/", "_")
     timestamp = time.strftime("%Y%m%d-%H%M%S")

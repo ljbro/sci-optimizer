@@ -1,42 +1,47 @@
 {
   "schema_version": "change_manifest.v1",
   "selected_proposal_id": "P001",
-  "selected_title": "Hybrid RAG Formula Grounding",
+  "selected_title": "Dense formula evidence backoff",
   "failure_evidence": [
-    "Verifier selected P001 because public training evidence showed many zero-score weak-domain and formula-miss items where retrieved formulas or textbook context can plausibly convert misses into partial or correct answers.",
-    "The selected proposal identified that the baseline builds prompts only from the item text and symbols, then makes one direct model call without using the public RAG index, formula chunks, BGE-M3 resource, retrieval scores, reranking, or retrieval trace fields.",
-    "The selected proposal highlighted recurring weak slices in semiconductors, superconductivity, QFT/Others, and formula-heavy low-context prompts."
+    "The selected proposal identified a repeated public training pattern where formula_evidence falls back with low-confidence or formula-like validation failures and the item then reaches weaker downstream routes.",
+    "The verifier selected P001 because it adds an independent retrieval_evidence source by reranking formula chunks directly with dense semantic evidence rather than expanding nearby passages or cleaning answer surfaces.",
+    "The verifier required strict activation after targeted formula_evidence fallback reasons, protected Tuple/Interval and accepted numeric paths, source/formula-id validation, target/symbol support checks, and clean fallback on every ambiguity or helper error."
   ],
-  "root_cause": "The baseline relies on model memory for exact physics formulas and constants even when the public corpus contains relevant textbook/problem-book evidence, so low-context and domain-specific formula prompts often receive generic or insufficiently grounded answers.",
-  "targeted_fix": "Add a guarded retrieval-grounding helper that searches the public 17-book RAG index, reranks formula and passage chunks with lexical, symbol, topic, BM25, and optional BGE-M3 dense evidence, then injects a compact evidence block only when confidence gates pass.",
-  "activation_scope": "Retrieval is attempted for each processed item unless disabled, but prompt injection activates only when ranked evidence is high-confidence or when the item is a weak-context formula-heavy case with sufficient evidence confidence.",
-  "protected_scope": "Items with missing or malformed indexes, unavailable optional dependencies, retrieval exceptions, retrieval timeouts, low-confidence evidence, domain-mismatched evidence, oversized grounded prompts, or protected concise theory prompts remain on the previous baseline prompt.",
-  "behavior_changed_only_when": "The old prompt changes only when rag_grounding.py returns retrieval_used=true, selected chunks pass the confidence/domain gates, evidence is capped within the configured chunk and character limits, and the final prompt stays under --max-request-chars.",
-  "fallback_behavior": "Any missing index file, optional dependency failure, BM25/dense/lexical retrieval error, malformed chunks, low-confidence evidence, timeout checkpoint, request-size overflow, import failure, or explicit --disable-rag setting returns the original single-call baseline prompt and records retrieval_used=false.",
+  "root_cause": "The accepted pipeline has a lexical, topic-profile formula evidence path. When that path cannot find or validate enough formula support, no cross-topic dense formula retrieval backoff exists before broad downstream fallback, so formula-like records can be answered without strong source-grounded equation evidence.",
+  "targeted_fix": "Added dense_formula_backoff_solver.py, a guarded helper that builds a lexical candidate pool across public formula_chunks.jsonl, loads the declared local BGE-M3 resource when available, dense-reranks the bounded formula pool, asks the model to solve only from selected formula evidence, and validates source ids, formula ids, target support, boxed answer presence, confidence, and numeric safe-expression arithmetic before accepting the helper answer.",
+  "activation_scope": "The helper is considered only after numeric_solver did not produce an accepted api_result and formula_evidence returned ok=false with targeted fallback reasons such as solution_low_confidence, low_symbol_overlap, symbol_terms_empty, unsupported_topic_profile, target_symbol_mismatch, or formula-like non_numeric_value/unknown_name failures. It is limited to Expression, Equation, and formula-like Numeric records.",
+  "protected_scope": "Tuple and Interval records, accepted numeric_solver outputs, existing formula_evidence successes, semiconductor_route_arbitrator behavior after formula_evidence success, global prompts, answer extraction/finalization, prediction schema, API retry behavior, and all records whose dense evidence is weak or unavailable are intentionally unchanged.",
+  "behavior_changed_only_when": "Old behavior changes only when the dense helper activates, public resources are present, the declared BGE loader/model works, lexical pooling and dense reranking return supported formula evidence, retrieval passes dense and symbol/target gates, the model returns valid JSON with non-low confidence, selected source ids and formula ids are valid, target validation passes, final_answer is nonempty and boxed, and any numeric safe expression has valid units and deterministic arithmetic.",
+  "fallback_behavior": "On helper import failure, missing resources, BGE import/model/load failure, embedding or retrieval failure, empty evidence, weak dense score, weak symbol or target support, invalid JSON, invalid source or formula ids, low confidence, unsafe arithmetic, ambiguous units, empty answer, missing boxed answer, unclear answer, target mismatch, or any helper exception, evaluation.py preserves the exact existing downstream path through semiconductor_evidence or direct_chat.",
   "expected_trace_signal": [
-    "retrieval.retrieval_enabled",
-    "retrieval.retrieval_used",
-    "retrieval.retriever_modes",
-    "retrieval.top_doc_ids",
-    "retrieval.top_scores",
-    "retrieval.selected_chunk_types",
-    "retrieval.evidence_char_count",
-    "retrieval.fallback_reason",
-    "retrieval.prompt_char_count",
-    "retrieval.dense_status"
+    "dense_formula_backoff.activated",
+    "dense_formula_backoff.activation_reason",
+    "dense_formula_backoff.retrieval_mode",
+    "dense_formula_backoff.query_terms",
+    "dense_formula_backoff.top_formula_ids",
+    "dense_formula_backoff.dense_scores",
+    "dense_formula_backoff.selected_formula_ids",
+    "dense_formula_backoff.symbol_overlap",
+    "dense_formula_backoff.target_quantity",
+    "dense_formula_backoff.evidence_confidence",
+    "dense_formula_backoff.helper_used",
+    "dense_formula_backoff.fallback_reason",
+    "dense_formula_backoff.baseline_path_used",
+    "formula_evidence.fallback_handled_by"
   ],
-  "implementation_scope": "Created rag_grounding.py for non-trivial retrieval, loading, reranking, confidence gating, and evidence formatting. evaluation.py changes are limited to optional helper import, bounded CLI knobs, prompt injection/fallback wiring, request-size guarding, and trace attachment.",
-  "rollback_plan": "Run with --disable-rag or set CMRAG_DISABLE=1 to restore baseline prompts without code changes. To remove the mechanism, delete rag_grounding.py and the retrieval import, CLI knobs, apply_retrieval_grounding call, and trace attachment in evaluation.py.",
-  "risk": "Medium implementation risk: large RAG artifacts and optional dense dependencies may vary by runtime, and overly broad evidence injection could distract correct baseline answers. The code mitigates this with lazy loading, exception fallback, strict evidence caps, topic/domain gates, confidence thresholds, request-size protection, and baseline fallback.",
+  "implementation_scope": "Created dense_formula_backoff_solver.py for activation gates, public resource loading, in-process model/index caches, lexical pooling, BGE dense reranking, prompt construction, JSON parsing, evidence validation, and fallback metadata. Modified evaluation.py only to add default dense trace metadata, trace writing, a guarded wrapper, and the post-formula-fallback routing hook. No existing helper prompt, finalizer, postprocess, answer extraction, API retry, or prediction schema logic was changed.",
+  "rollback_plan": "Remove dense_formula_backoff_solver.py, delete default_dense_formula_backoff_trace and try_dense_formula_backoff_solver from evaluation.py, remove dense_formula_backoff trace writing and routing hook, and restore change_manifest.json to the prior accepted-best manifest.",
+  "risk": "Medium risk: dense reranking can surface plausible but wrong formula evidence, and loading BGE through the declared local environment may fail in some runtime configurations. The implementation mitigates this with bounded lexical pooling, cached resource loading, strict activation, dense score and symbol/target gates, source/formula-id validation, target checks, deterministic numeric arithmetic, and unchanged fallback on all failures. Generalization risk is limited by avoiding item ids, ground-truth answers, answer-string lookups, and surface-only rules.",
   "files_changed": [
-    "private_workspace/loops/loop_000001/candidates/round_001/evaluation.py",
-    "private_workspace/loops/loop_000001/candidates/round_001/rag_grounding.py",
-    "private_workspace/loops/loop_000001/candidates/round_001/change_manifest.json"
+    "private_workspace/loops/loop_000004/candidates/round_005/evaluation.py",
+    "private_workspace/loops/loop_000004/candidates/round_005/dense_formula_backoff_solver.py",
+    "private_workspace/loops/loop_000004/candidates/round_005/change_manifest.json"
   ],
   "validation_plan": [
-    "Local compile check: python -m py_compile private_workspace/loops/loop_000001/candidates/round_001/evaluation.py",
-    "Local compile check: python -m py_compile private_workspace/loops/loop_000001/candidates/round_001/rag_grounding.py",
-    "Controller training evaluation should watch overall SEED and ACC plus aggregate retrieval activation, fallback rate, top-doc diversity, and evidence character budget.",
-    "Private validation monitor should show no broad regression in already-strong concise items while retrieval improves weak domain and formula-heavy slices qualitatively."
+    "Run python -m py_compile on evaluation.py, dense_formula_backoff_solver.py, formula_evidence_solver.py, numeric_solver.py, semiconductor_evidence_solver.py, semiconductor_route_arbitrator.py, and physics_constants.py.",
+    "Run a local synthetic activation check to confirm targeted formula fallback activates while Tuple and accepted numeric cases remain protected.",
+    "Official training evaluation should preserve prediction completeness and show dense_formula_backoff.helper_used only on targeted formula fallback records with valid selected_formula_ids and dense_scores.",
+    "Trace aggregates should monitor activation count, helper_used count, fallback_reason distribution, dense score distribution, selected_formula_ids, symbol_overlap, and formula_evidence.fallback_handled_by.",
+    "Private validation monitoring should watch aggregate dense backoff activation and broad topic behavior without using private item details or exact private metrics."
   ]
 }

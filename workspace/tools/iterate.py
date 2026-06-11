@@ -705,6 +705,442 @@ def write_candidate_change_evaluation(
     }
 
 
+def compact_attribution_record(report: dict) -> dict:
+    return {
+        "candidate_run_id": report.get("candidate_run_id"),
+        "baseline_run_id": report.get("baseline_run_id"),
+        "generated_at": report.get("generated_at"),
+        "status": report.get("status"),
+        "selected_proposal": report.get("selected_proposal") or {},
+        "score_summary": report.get("score_summary") or {},
+        "causal_assessment": report.get("causal_assessment") or {},
+        "positive_slices": (report.get("positive_slices") or [])[:5],
+        "negative_slices": (report.get("negative_slices") or [])[:5],
+        "salvage_recommendation": report.get("salvage_recommendation") or {},
+        "do_not_repeat": (report.get("do_not_repeat") or [])[:6],
+        "report_path": report.get("report_path"),
+        "markdown_path": report.get("markdown_path"),
+    }
+
+
+def attribution_history_for_prompt(*, repo_root: Path, config: dict, state: dict) -> dict:
+    runs_dir = resolve_repo_path(repo_root, config["runs_dir"])
+    limit = int(config.get("attribution_history_limit") or config.get("change_history_limit", 8))
+    current_baseline_run_id = state.get("accepted_best_run_id") or state.get("best_run_id")
+    reports = []
+    skipped_other_baseline = 0
+    for path in sorted(runs_dir.glob("run_*/analysis/attribution_public.json")):
+        try:
+            report = load_json(path)
+        except (OSError, json.JSONDecodeError):
+            continue
+        if not isinstance(report, dict):
+            continue
+        if current_baseline_run_id and report.get("baseline_run_id") != current_baseline_run_id:
+            skipped_other_baseline += 1
+            continue
+        report = dict(report)
+        report.setdefault("report_path", display_path(path, repo_root))
+        markdown_path = path.with_suffix(".md")
+        if markdown_path.exists():
+            report.setdefault("markdown_path", display_path(markdown_path, repo_root))
+        reports.append(report)
+    reports.sort(key=lambda item: run_id_number(item.get("candidate_run_id")), reverse=True)
+    selected = reports[:limit]
+    return {
+        "schema_version": "attribution_history.v1",
+        "generated_at": utc_now(),
+        "visibility": "public_train_only_validation_redacted",
+        "selection": "most_recent_rejected_candidate_attributions_against_current_accepted_best",
+        "current_baseline_run_id": current_baseline_run_id,
+        "skipped_other_baseline_count": skipped_other_baseline,
+        "record_count": len(selected),
+        "records": [compact_attribution_record(report) for report in selected],
+    }
+
+
+def attribution_history_markdown(history: dict) -> str:
+    lines = [
+        "# Rejected-Run Attribution History",
+        "",
+        f"- Current baseline: `{history.get('current_baseline_run_id') or ''}`",
+        f"- Records: `{history.get('record_count', 0)}`",
+        f"- Hidden old-baseline records: `{history.get('skipped_other_baseline_count', 0)}`",
+        "",
+    ]
+    records = history.get("records") or []
+    if not records:
+        lines.append("No rejected-run attribution reports are available yet.")
+        return "\n".join(lines).rstrip()
+    for record in records:
+        score = record.get("score_summary") or {}
+        causal = record.get("causal_assessment") or {}
+        salvage = record.get("salvage_recommendation") or {}
+        selected = record.get("selected_proposal") or {}
+        lines.extend(
+            [
+                f"## {record.get('candidate_run_id')} vs {record.get('baseline_run_id')}",
+                "",
+                f"- Selected proposal: `{selected.get('selected_proposal_id') or selected.get('id') or ''}` {selected.get('selected_title') or selected.get('title') or ''}",
+                f"- Train delta: `{((score.get('train') or {}).get('delta') or {})}`",
+                f"- Primary cause: {causal.get('primary_cause') or 'n/a'}",
+                f"- Causal confidence: `{causal.get('confidence') or 'unknown'}`",
+                f"- Salvage decision: `{salvage.get('decision') or 'unknown'}`",
+                f"- Report: `{record.get('report_path') or ''}`",
+                "",
+            ]
+        )
+        positives = record.get("positive_slices") or []
+        negatives = record.get("negative_slices") or []
+        if positives:
+            lines.extend(
+                [
+                    "Positive slices:",
+                    "",
+                    markdown_bullets(
+                        [
+                            f"{item.get('slice') or item.get('name')}: {item.get('evidence') or item.get('summary') or ''}"
+                            for item in positives
+                        ]
+                    ),
+                    "",
+                ]
+            )
+        if negatives:
+            lines.extend(
+                [
+                    "Negative slices:",
+                    "",
+                    markdown_bullets(
+                        [
+                            f"{item.get('slice') or item.get('name')}: {item.get('evidence') or item.get('summary') or ''}"
+                            for item in negatives
+                        ]
+                    ),
+                    "",
+                ]
+            )
+    return "\n".join(lines).rstrip()
+
+
+def attribution_enabled(args: argparse.Namespace, config: dict) -> bool:
+    return (not getattr(args, "skip_attribution", False)) and bool(
+        config.get("codex_attribution_enabled", True)
+    )
+
+
+def attribution_markdown_from_report(report: dict) -> str:
+    selected = report.get("selected_proposal") or {}
+    score = report.get("score_summary") or {}
+    causal = report.get("causal_assessment") or {}
+    salvage = report.get("salvage_recommendation") or {}
+    lines = [
+        "# Rejected Candidate Attribution",
+        "",
+        f"- Candidate run: `{report.get('candidate_run_id')}`",
+        f"- Baseline run: `{report.get('baseline_run_id')}`",
+        f"- Selected proposal: `{selected.get('selected_proposal_id') or selected.get('id') or ''}` {selected.get('selected_title') or selected.get('title') or ''}",
+        f"- Status: `{report.get('status')}`",
+        "",
+        "## Score Summary",
+        "",
+        "```json",
+        json.dumps(score, ensure_ascii=False, indent=2),
+        "```",
+        "",
+        "## Causal Assessment",
+        "",
+        f"- Primary cause: {causal.get('primary_cause') or 'n/a'}",
+        f"- Confidence: `{causal.get('confidence') or 'unknown'}`",
+        f"- New logic used: `{causal.get('new_logic_used')}`",
+        f"- Noise likelihood: `{causal.get('noise_likelihood') or 'unknown'}`",
+        "",
+        "## Positive Slices",
+        "",
+        markdown_bullets(
+            [
+                f"{item.get('slice') or item.get('name')}: {item.get('evidence') or item.get('summary') or ''}"
+                for item in report.get("positive_slices") or []
+            ]
+        ),
+        "",
+        "## Negative Slices",
+        "",
+        markdown_bullets(
+            [
+                f"{item.get('slice') or item.get('name')}: {item.get('evidence') or item.get('summary') or ''}"
+                for item in report.get("negative_slices") or []
+            ]
+        ),
+        "",
+        "## Salvage Recommendation",
+        "",
+        f"- Decision: `{salvage.get('decision') or 'unknown'}`",
+        f"- Rationale: {salvage.get('rationale') or 'n/a'}",
+        f"- Next experiment: {salvage.get('candidate_next_experiment') or 'n/a'}",
+        "",
+        "## Do Not Repeat",
+        "",
+        markdown_bullets([str(item) for item in report.get("do_not_repeat") or []]),
+    ]
+    return "\n".join(lines).rstrip() + "\n"
+
+
+def materialize_attribution_from_last_message(
+    *,
+    repo_root: Path,
+    stage: dict,
+    report_path: Path,
+    markdown_path: Path,
+) -> bool:
+    if report_path.exists():
+        return False
+    last_message_value = (stage.get("logs") or {}).get("last_message")
+    if not last_message_value:
+        return False
+    last_message_path = resolve_repo_path(repo_root, last_message_value)
+    if not last_message_path.exists():
+        return False
+    try:
+        report = parse_json_object_text(last_message_path.read_text(encoding="utf-8", errors="replace"))
+    except Exception:
+        return False
+    write_json(report_path, report)
+    if not markdown_path.exists():
+        markdown_path.write_text(attribution_markdown_from_report(report), encoding="utf-8")
+    return True
+
+
+def validate_attribution_report(report_path: Path, markdown_path: Path) -> dict:
+    result = {
+        "json_valid": False,
+        "markdown_exists": markdown_path.exists(),
+        "schema_version": None,
+        "required_fields_present": False,
+        "error": None,
+    }
+    if not report_path.exists():
+        result["error"] = "missing_report"
+        return result
+    try:
+        report = load_json(report_path)
+    except Exception as exc:
+        result["error"] = f"unreadable_report:{exc}"
+        return result
+    if not isinstance(report, dict):
+        result["error"] = "report_not_object"
+        return result
+    result["json_valid"] = True
+    result["schema_version"] = report.get("schema_version")
+    result["status"] = report.get("status")
+    required_fields = [
+        "schema_version",
+        "generated_at",
+        "status",
+        "candidate_run_id",
+        "baseline_run_id",
+        "score_summary",
+        "causal_assessment",
+        "salvage_recommendation",
+        "do_not_repeat",
+        "next_proposer_guidance",
+    ]
+    missing = [field for field in required_fields if field not in report]
+    result["required_fields_present"] = not missing
+    if report.get("schema_version") != "rejection_attribution.v1":
+        result["error"] = f"unexpected_schema:{report.get('schema_version')}"
+    elif missing:
+        result["error"] = f"missing_fields:{','.join(missing)}"
+    elif not isinstance(report.get("causal_assessment"), dict):
+        result["error"] = "causal_assessment_not_object"
+    elif not isinstance(report.get("do_not_repeat"), list):
+        result["error"] = "do_not_repeat_not_list"
+    elif not isinstance(report.get("next_proposer_guidance"), list):
+        result["error"] = "next_proposer_guidance_not_list"
+    elif not markdown_path.exists():
+        result["error"] = "missing_markdown"
+    return result
+
+
+def run_attribution_codex(
+    *,
+    repo_root: Path,
+    args: argparse.Namespace,
+    config: dict,
+    state_path: Path,
+    loop_dir: Path,
+    round_index: int,
+    candidate_dir: Path,
+    candidate_run_id: str,
+    proposal_gate: dict | None,
+) -> dict:
+    runs_dir = resolve_repo_path(repo_root, config["runs_dir"])
+    candidate_run_dir = runs_dir / candidate_run_id
+    analysis_dir = candidate_run_dir / "analysis"
+    change_eval_path = analysis_dir / "change_evaluation_public.json"
+    change_eval = load_json(change_eval_path) if change_eval_path.exists() else {}
+    baseline_run_id = (
+        change_eval.get("baseline_run_id")
+        or (load_json(state_path).get("accepted_best_run_id"))
+        or (load_json(state_path).get("best_run_id"))
+    )
+    baseline_run_dir = runs_dir / baseline_run_id if baseline_run_id else runs_dir
+    attribution_dir = loop_dir / "attribution" / f"round_{round_index:03d}_{candidate_run_id}"
+    attribution_dir.mkdir(parents=True, exist_ok=True)
+    report_path = analysis_dir / "attribution_public.json"
+    markdown_path = analysis_dir / "attribution_public.md"
+    rendered_prompt_path = attribution_dir / "attribution_prompt.txt"
+    record_path = attribution_dir / "record.json"
+    sessions_dir = resolve_repo_path(repo_root, config.get("codex_sessions_dir", "private_workspace/codex_sessions"))
+    template_file = config.get("codex_attribution_context_file", "workspace/prompts/attribution_context.txt")
+    template = read_prompt_template(repo_root, template_file)
+    proposal_gate = proposal_gate or {}
+    proposal_gate_dir = resolve_repo_path(repo_root, proposal_gate.get("proposal_gate_dir", "")) if proposal_gate.get("proposal_gate_dir") else None
+    proposal_set_path = proposal_gate_dir / "proposal_set.json" if proposal_gate_dir else None
+    decision_path = proposal_gate_dir / "decision.json" if proposal_gate_dir else None
+    values = {
+        "repo_root": str(repo_root),
+        "round_index": round_index,
+        "loop_dir": display_path(loop_dir, repo_root),
+        "attribution_dir": display_path(attribution_dir, repo_root),
+        "report_path": display_path(report_path, repo_root),
+        "markdown_path": display_path(markdown_path, repo_root),
+        "candidate_run_id": candidate_run_id,
+        "baseline_run_id": baseline_run_id or "",
+        "candidate_run_dir": display_path(candidate_run_dir, repo_root),
+        "baseline_run_dir": display_path(baseline_run_dir, repo_root) if baseline_run_id else "",
+        "candidate_code_snapshot": display_path(candidate_run_dir / "code_snapshot", repo_root),
+        "baseline_code_snapshot": display_path(baseline_run_dir / "code_snapshot", repo_root) if baseline_run_id else "",
+        "candidate_predictions": display_path(candidate_run_dir / "outputs" / "predictions.jsonl", repo_root),
+        "baseline_predictions": display_path(baseline_run_dir / "outputs" / "predictions.jsonl", repo_root) if baseline_run_id else "",
+        "candidate_traces": display_path(candidate_run_dir / "traces", repo_root),
+        "baseline_traces": display_path(baseline_run_dir / "traces", repo_root) if baseline_run_id else "",
+        "candidate_metrics": display_path(candidate_run_dir / "eval" / "metrics.json", repo_root),
+        "baseline_metrics": display_path(baseline_run_dir / "eval" / "metrics.json", repo_root) if baseline_run_id else "",
+        "candidate_official_results": display_path(candidate_run_dir / "eval" / "predictions_official_eval" / "predictions_final_results.json", repo_root),
+        "baseline_official_results": display_path(baseline_run_dir / "eval" / "predictions_official_eval" / "predictions_final_results.json", repo_root) if baseline_run_id else "",
+        "change_evaluation_public": display_path(change_eval_path, repo_root),
+        "score_delta_public": display_path(analysis_dir / "score_delta_public.md", repo_root),
+        "change_manifest": display_path(analysis_dir / "change_manifest.json", repo_root),
+        "proposal_set_path": display_path(proposal_set_path, repo_root) if proposal_set_path else "",
+        "decision_path": display_path(decision_path, repo_root) if decision_path else "",
+        "selected_proposal_id": proposal_gate.get("selected_proposal_id") or "",
+        "selected_proposal_json": json.dumps(proposal_gate.get("decision_summary") or {}, ensure_ascii=False, indent=2),
+    }
+    prompt = render_context_prompt(template, values)
+    rendered_prompt_path.write_text(prompt, encoding="utf-8")
+    record = {
+        "schema_version": "attribution_stage.v1",
+        "created_at": utc_now(),
+        "status": "running",
+        "candidate_run_id": candidate_run_id,
+        "baseline_run_id": baseline_run_id,
+        "prompt_template": template_file,
+        "rendered_prompt": display_path(rendered_prompt_path, repo_root),
+        "report": display_path(report_path, repo_root),
+        "markdown": display_path(markdown_path, repo_root),
+        "session": None,
+        "validation": None,
+        "error": None,
+    }
+    write_json(record_path, record)
+    stage = run_codex_prompt(
+        repo_root=repo_root,
+        sessions_dir=sessions_dir,
+        role=f"attribution_{candidate_run_id}",
+        prompt=prompt,
+        candidate_dir=candidate_dir,
+        model=codex_model_from_args(args, config),
+        sandbox=args.codex_sandbox or config.get("codex_sandbox", "workspace-write"),
+    )
+    record["session"] = stage
+    if stage.get("changed_candidate"):
+        record["error"] = "attribution_codex_changed_candidate"
+    materialize_attribution_from_last_message(
+        repo_root=repo_root,
+        stage=stage,
+        report_path=report_path,
+        markdown_path=markdown_path,
+    )
+    if report_path.exists() and not markdown_path.exists():
+        try:
+            markdown_path.write_text(attribution_markdown_from_report(load_json(report_path)), encoding="utf-8")
+        except Exception:
+            pass
+    record["validation"] = validate_attribution_report(report_path, markdown_path)
+    if stage.get("return_code") != 0 and not record["error"]:
+        record["error"] = f"attribution_codex_failed:{stage.get('return_code')}"
+    if record["validation"].get("error") and not record["error"]:
+        record["error"] = record["validation"].get("error") or "invalid_attribution_report"
+    record["status"] = "failed" if record["error"] else "completed"
+    record["finished_at"] = utc_now()
+    write_json(record_path, record)
+    return {
+        **record,
+        "record": display_path(record_path, repo_root),
+    }
+
+
+def round_candidate_dir_for_attribution(repo_root: Path, round_record: dict, default: Path) -> Path:
+    after_summary = ((round_record.get("after") or {}).get("summary") or {})
+    candidate_run_id = after_summary.get("run_id") or (round_record.get("after") or {}).get("run_id")
+    for item in round_record.get("portfolio_evaluations") or []:
+        item_run_id = ((item.get("summary") or {}).get("run_id"))
+        if candidate_run_id and item_run_id == candidate_run_id and item.get("candidate_dir"):
+            return resolve_repo_path(repo_root, item["candidate_dir"])
+    candidate_record = round_record.get("candidate") or {}
+    if candidate_record.get("candidate_dir"):
+        return resolve_repo_path(repo_root, candidate_record["candidate_dir"])
+    return default
+
+
+def maybe_run_rejection_attribution(
+    *,
+    repo_root: Path,
+    args: argparse.Namespace,
+    config: dict,
+    state_path: Path,
+    loop_dir: Path,
+    round_index: int,
+    round_record: dict,
+    candidate_dir: Path,
+) -> dict | None:
+    if not attribution_enabled(args, config):
+        return {
+            "status": "skipped",
+            "reason": "attribution_disabled",
+        }
+    if round_record.get("status") != "completed_candidate_rejected":
+        return None
+    after_summary = ((round_record.get("after") or {}).get("summary") or {})
+    candidate_run_id = after_summary.get("run_id") or (round_record.get("after") or {}).get("run_id")
+    if not candidate_run_id:
+        return {
+            "status": "skipped",
+            "reason": "missing_candidate_run_id",
+        }
+    try:
+        return run_attribution_codex(
+            repo_root=repo_root,
+            args=args,
+            config=config,
+            state_path=state_path,
+            loop_dir=loop_dir,
+            round_index=round_index,
+            candidate_dir=round_candidate_dir_for_attribution(repo_root, round_record, candidate_dir),
+            candidate_run_id=candidate_run_id,
+            proposal_gate=round_record.get("proposal_gate"),
+        )
+    except Exception as exc:
+        return {
+            "schema_version": "attribution_stage.v1",
+            "status": "failed",
+            "candidate_run_id": candidate_run_id,
+            "error": str(exc),
+            "finished_at": utc_now(),
+        }
+
+
 def fallback_change_history_from_round(
     *,
     repo_root: Path,
@@ -1460,6 +1896,7 @@ def artifact_map_for_prompt(*, repo_root: Path, config: dict, candidate_dir: Pat
             "training_predictions": display_path(runs_dir / "run_*/outputs/predictions.jsonl", repo_root),
             "training_metrics": display_path(runs_dir / "run_*/eval/metrics.json", repo_root),
             "public_change_evaluations": display_path(runs_dir / "run_*/analysis/change_evaluation_public.json", repo_root),
+            "public_rejection_attributions": display_path(runs_dir / "run_*/analysis/attribution_public.json", repo_root),
         },
         "forbidden_inputs": [
             "api_key.json",
@@ -1480,6 +1917,8 @@ def write_public_context_readme(
     run_index_path: Path,
     change_history_path: Path,
     change_history_json_path: Path,
+    attribution_history_path: Path,
+    attribution_history_json_path: Path,
     family_history_path: Path,
     resources_path: Path,
     artifact_map_path: Path,
@@ -1495,12 +1934,16 @@ def write_public_context_readme(
         f"1. Objective and gate summary: `{display_path(objective_path, repo_root)}`",
         f"2. Run index: `{display_path(run_index_path, repo_root)}`",
         f"3. Recent change history summary: `{display_path(change_history_path, repo_root)}`",
-        f"4. Mechanism family history and cooldowns: `{display_path(family_history_path, repo_root)}`",
-        f"5. Local resources: `{display_path(resources_path, repo_root)}`",
-        f"6. Artifact map: `{display_path(artifact_map_path, repo_root)}`",
+        f"4. Rejected-run attribution history: `{display_path(attribution_history_path, repo_root)}`",
+        f"5. Mechanism family history and cooldowns: `{display_path(family_history_path, repo_root)}`",
+        f"6. Local resources: `{display_path(resources_path, repo_root)}`",
+        f"7. Artifact map: `{display_path(artifact_map_path, repo_root)}`",
         "",
         "The JSON change-history detail is available at "
         f"`{display_path(change_history_json_path, repo_root)}` if the markdown summary is not enough.",
+        "The JSON attribution detail is available at "
+        f"`{display_path(attribution_history_json_path, repo_root)}` for causal/salvage analysis of rejected runs.",
+        "Rejected-run attribution history is scoped to the current accepted best baseline; old-baseline attribution records remain on disk but are hidden from the current public context.",
         "",
         "## Evidence Boundary",
         "",
@@ -1514,11 +1957,12 @@ def write_public_context_readme(
         "- Submit exactly the requested number of proposals when the proposer prompt requests 3.",
         "- The proposal tool requires at least two distinct intervention layers across the proposal set.",
         "- The proposal tool also requires at least two distinct mechanism groups when three proposals are requested.",
-        "- The proposal tool allows at most one answer-surface/finalizer/postprocess proposal per set.",
+        "- The proposal tool currently forbids answer-surface/finalizer/postprocess proposals because repeated surface cleanup has shown a low ceiling.",
         "- Use `family_history.json` to avoid repeatedly proposing recently failed mechanism families or cooled-down mechanism groups.",
+        "- Use `attribution_history.json` to distinguish causal failures from noisy score movement and to identify narrow salvageable slices from rejected candidates.",
         "- A proposal in a cooled-down family/group needs a genuinely independent source of correctness, not just a narrower surface rule.",
         "- Cooled-down-family/group proposals must include `new_correctness_source`, `correctness_source_type`, `why_recent_failure_is_avoided`, and `why_not_surface_variant` in `expected_impact`.",
-        "- Answer-surface/finalizer/postprocess proposals require an independent `correctness_source_type`; raw-answer source spans, regexes, and narrower activation are not enough.",
+        "- Spend proposal slots on non-surface mechanisms such as retrieval grounding, reasoning/verification, answer selection, prompting, or execution reliability.",
         "- Prefer mechanisms with plausible training SEED upside, held-out transfer, and measurable trace signals.",
     ]
     context_dir.mkdir(parents=True, exist_ok=True)
@@ -1549,6 +1993,7 @@ def write_public_context_pack(
         top_limit=int(config.get("run_manifest_top_limit", 5)),
     )
     change_history = change_history_for_prompt(repo_root=repo_root, config=config, verifier=False)
+    attribution_history = attribution_history_for_prompt(repo_root=repo_root, config=config, state=state)
     family_history = family_history_for_prompt(repo_root=repo_root, config=config)
     objective = public_objective_for_prompt(
         repo_root=repo_root,
@@ -1566,6 +2011,8 @@ def write_public_context_pack(
     run_index_path = context_dir / "run_index.json"
     change_history_path = context_dir / "change_history.md"
     change_history_json_path = context_dir / "change_history.json"
+    attribution_history_path = context_dir / "attribution_history.md"
+    attribution_history_json_path = context_dir / "attribution_history.json"
     family_history_path = context_dir / "family_history.json"
     resources_path = context_dir / "resources.json"
     artifact_map_path = context_dir / "artifact_map.json"
@@ -1574,6 +2021,8 @@ def write_public_context_pack(
     write_json(run_index_path, run_index)
     write_json(change_history_json_path, change_history)
     change_history_path.write_text(change_history_markdown(change_history) + "\n", encoding="utf-8")
+    write_json(attribution_history_json_path, attribution_history)
+    attribution_history_path.write_text(attribution_history_markdown(attribution_history) + "\n", encoding="utf-8")
     write_json(family_history_path, family_history)
     write_json(resources_path, resources)
     write_json(artifact_map_path, artifact_map)
@@ -1584,6 +2033,8 @@ def write_public_context_pack(
         run_index_path=run_index_path,
         change_history_path=change_history_path,
         change_history_json_path=change_history_json_path,
+        attribution_history_path=attribution_history_path,
+        attribution_history_json_path=attribution_history_json_path,
         family_history_path=family_history_path,
         resources_path=resources_path,
         artifact_map_path=artifact_map_path,
@@ -1598,6 +2049,8 @@ def write_public_context_pack(
         "run_index": display_path(run_index_path, repo_root),
         "change_history": display_path(change_history_path, repo_root),
         "change_history_json": display_path(change_history_json_path, repo_root),
+        "attribution_history": display_path(attribution_history_path, repo_root),
+        "attribution_history_json": display_path(attribution_history_json_path, repo_root),
         "family_history": display_path(family_history_path, repo_root),
         "resources": display_path(resources_path, repo_root),
         "artifact_map": display_path(artifact_map_path, repo_root),
@@ -2459,6 +2912,8 @@ def codex_prompt_values(
         "public_run_index_path": public_context.get("run_index", ""),
         "public_change_history_path": public_context.get("change_history", ""),
         "public_change_history_json_path": public_context.get("change_history_json", ""),
+        "public_attribution_history_path": public_context.get("attribution_history", ""),
+        "public_attribution_history_json_path": public_context.get("attribution_history_json", ""),
         "public_family_history_path": public_context.get("family_history", ""),
         "public_resources_path": public_context.get("resources", ""),
         "public_artifact_map_path": public_context.get("artifact_map", ""),
@@ -2764,12 +3219,9 @@ def apply_verifier_policy_guard(
             f"selected proposal repeats cooled-down mechanism_group={group!r} without an independent cooldown override"
         )
 
-    if proposal_is_answer_surface(proposal) and not proposal_has_independent_correctness_source(proposal):
-        source_type = proposal_correctness_source_type(proposal) or "<missing>"
+    if proposal_is_answer_surface(proposal):
         reject_reasons.append(
-            "selected answer-surface/finalizer/postprocess proposal lacks an independent correctness source "
-            f"(expected new_correctness_source plus correctness_source_type in "
-            f"{sorted(INDEPENDENT_CORRECTNESS_SOURCE_TYPES)}; got {source_type!r})"
+            "selected answer-surface/finalizer/postprocess proposal is out of scope for the current search policy"
         )
 
     if not reject_reasons:
@@ -5223,6 +5675,11 @@ def parse_args() -> argparse.Namespace:
         action="store_true",
         help="Continue to the next round after a failed step when possible.",
     )
+    parser.add_argument(
+        "--skip-attribution",
+        action="store_true",
+        help="Skip Codex attribution analysis after rejected candidate runs.",
+    )
     parser.add_argument("--dry-run", action="store_true", help="Print planned commands without creating a loop.")
     parser.add_argument(
         "--backfill-change-evaluations",
@@ -5335,6 +5792,11 @@ def main() -> int:
         "eval_once_command_template": build_eval_once_command(repo_root, args, args.state, "<run_id>"),
         "use_verifier": args.use_verifier,
         "generalization_gate": generalization_policy,
+        "attribution": {
+            "enabled": attribution_enabled(args, config),
+            "context_file": config.get("codex_attribution_context_file", "workspace/prompts/attribution_context.txt"),
+            "history_limit": config.get("attribution_history_limit", config.get("change_history_limit", 8)),
+        },
         "verified_flow": {
             "proposal_count": args.proposal_count,
             "requested_portfolio_size": args.portfolio_size,
@@ -5423,6 +5885,9 @@ def main() -> int:
             "proposer_context_file": verified_context_files["proposer"] if args.use_verifier else None,
             "verifier_context_file": verified_context_files["verifier"] if args.use_verifier else None,
             "implement_context_file": verified_context_files["implement"] if args.use_verifier else None,
+            "attribution_enabled": attribution_enabled(args, config),
+            "attribution_context_file": config.get("codex_attribution_context_file", "workspace/prompts/attribution_context.txt"),
+            "attribution_history_limit": config.get("attribution_history_limit", config.get("change_history_limit", 8)),
             "official_eval": args.official_eval,
             "user_id": args.user_id,
             "add_to_leaderboard": args.add_to_leaderboard,
@@ -5454,6 +5919,7 @@ def main() -> int:
             "generalization_baseline": None,
             "generalization_gate": None,
             "change_evaluation": None,
+            "attribution": None,
         }
         manifest["rounds"].append(round_record)
         write_json(manifest_path, manifest)
@@ -5816,6 +6282,18 @@ def main() -> int:
                             round_record["status"] = "completed_candidate_rejected"
                 else:
                     round_record["status"] = "completed"
+        if round_record.get("status") == "completed_candidate_rejected":
+            round_record["attribution"] = maybe_run_rejection_attribution(
+                repo_root=repo_root,
+                args=args,
+                config=config,
+                state_path=state_path,
+                loop_dir=loop_dir,
+                round_index=round_index,
+                round_record=round_record,
+                candidate_dir=candidate_dir,
+            )
+            write_json(manifest_path, manifest)
         round_record["finished_at"] = utc_now()
         write_json(manifest_path, manifest)
 
