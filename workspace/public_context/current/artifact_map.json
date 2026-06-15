@@ -1,7 +1,7 @@
 {
   "schema_version": "public_artifact_map.v1",
   "allowed_public_inputs": {
-    "candidate_code": "private_workspace/loops/loop_000009/candidates/round_001",
+    "candidate_code": "private_workspace/loops/loop_000008/candidates/round_001",
     "accepted_best_code": "workspace/best",
     "training_dataset": "workspace/datasets/train.json",
     "training_run_manifests": "workspace/runs/run_*/manifest.json",

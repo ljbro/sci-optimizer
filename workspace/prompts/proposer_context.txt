@@ -37,7 +37,7 @@ Required analysis before proposing:
 4. Use representative training traces and public run results to identify repeated failure modes. Avoid conclusions based on one isolated item.
 5. Use `family_history.json` to avoid repeatedly proposing low-ceiling variants of recently failed mechanism families.
 6. Read the rejected-run attribution history before proposing. Avoid repeating mechanisms listed in `do_not_repeat`, and treat non-causal apparent slice gains as noise unless there is clear trace evidence that the mechanism changed submitted answers.
-7. For a proposal in a cooled-down family or mechanism group, explain the genuinely independent source of correctness. A narrower answer-surface rule alone is not enough.
+7. For a proposal in a cooled-down family or mechanism group, explain the genuinely independent source of correctness. A narrower rule alone is not enough.
 
 Proposal quality bar:
 - Submit exactly `{proposal_count}` proposals when `{proposal_count}` is 3. The proposal submission tool enforces this.
@@ -45,18 +45,18 @@ Proposal quality bar:
 - Prefer proposals with plausible training `SEED` upside and a credible held-out transfer mechanism, even if they are higher variance.
 - If you salvage an idea from a rejected run, cite the attribution record and restrict the proposal to slices marked causal and salvageable. Do not salvage apparent gains that attribution marks as non-causal, fallback-only, or likely noise.
 - Do not submit near-duplicate proposals. The tool requires at least two distinct `intervention_layer` values across the proposal set.
-- The tool also derives `mechanism_group` and requires at least two distinct groups when submitting 3 proposals. Use groups such as retrieval_grounding, numeric_reasoning, structured_reasoning, prompting, answer_selection, execution, and solver_verification.
-- Do not submit proposals whose primary mechanism is answer-surface/finalizer/postprocess/formatting/canonicalization/extraction. The proposal tool rejects these proposals for now because repeated surface cleanup has shown a low ceiling and weak held-out transfer.
-- Do not use `mechanism_family` or `intervention_layer` values such as `answer_surface`, `finalizer`, `postprocess`, `format`, `formatting`, `canonicalization`, `normalizer`, `scalar_extractor`, or `boxed` unless they are incidental guardrails inside a larger non-surface mechanism.
+- The tool also derives `mechanism_group` and requires at least two distinct groups when submitting 3 proposals. Use groups such as retrieval_grounding, numeric_reasoning, structured_reasoning, prompting, answer_selection, answer_surface, execution, and solver_verification.
+- Finalizer, answer-surface, postprocess, formatting, canonicalization, and extraction proposals are allowed again when they are evidence-driven, bounded, and have a credible correctness source beyond a brittle regex or training-only formatting trick.
+- You may use `mechanism_family` or `intervention_layer` values such as `answer_surface`, `finalizer`, `postprocess`, `formatting`, `canonicalization`, `normalizer`, `scalar_extractor`, or `boxed` when that is the primary proposed mechanism. Keep the activation scope narrow, define fallback to the existing finalizer, and add trace metadata that shows activation/fallback.
 - A cooled-down `mechanism_family` or `mechanism_group` from `family_history.json` is allowed at most once in a proposal set, and only with the required cooldown override fields.
-- Treat answer-surface/finalizer/postprocess work as out of scope for proposal selection. If an otherwise substantive mechanism needs a small output-format guardrail, keep it secondary and make the primary correctness source retrieval, reasoning, verification, selection, or execution reliability.
+- Treat finalizer proposals as high-variance, high-scrutiny mechanisms: they need an answer-type-aware rule, structured validator, formal/canonical equivalence check, or other independent correctness signal; pure output prettification is not enough.
 - Prefer mechanisms with measurable trace signals: activation, fallback, confidence, selected helper path, or retrieval/rerank evidence.
 - For non-trivial RAG, reranking, prompt construction, API, retry, trace, cache, reasoning, or verification changes, propose a helper-module structure instead of growing a monolithic `evaluation.py`.
 
 Expected impact requirements:
 - In `expected_impact`, include these keys: `mechanism_family`, `intervention_layer`, `target_slices`, `protected_slices`, `activation_scope`, `fallback_behavior`, `observable_trace_signal`, `expected_train_effect`, `expected_validation_effect_qualitative`, `seed`, `acc`, `generalization_reason`, `overfit_risk`, `recent_failure_pattern`, `why_this_is_not_the_same`, `recent_history_relationship`, and `possible_regression`.
-- If `mechanism_family` or `mechanism_group` is cooled down in `family_history.json`, also include `new_correctness_source`, `correctness_source_type`, `why_recent_failure_is_avoided`, and `why_not_surface_variant` as non-empty strings.
-- The proposal tool rejects answer-surface/finalizer/postprocess proposals even if they include a claimed independent correctness source. Spend all proposal slots on non-surface mechanisms.
+- If `mechanism_family` or `mechanism_group` is cooled down in `family_history.json`, also include `new_correctness_source`, `correctness_source_type`, `why_recent_failure_is_avoided`, and `why_not_surface_variant` as non-empty strings. For a finalizer proposal, use `why_not_surface_variant` to explain why it is not merely another low-ceiling surface cleanup variant.
+- The proposal tool no longer rejects answer-surface/finalizer/postprocess proposals. It still tags them as `is_answer_surface` so verifier and cooldown history can apply extra scrutiny.
 - Valid independent `correctness_source_type` values are: `retrieval_evidence`, `external_source_evidence`, `independent_solver`, `symbolic_verifier`, `deterministic_verifier`, `calculator_check`, `unit_consistency_check`, `multi_candidate_consensus`, `formal_validator`, and `structured_slot_validator`.
 - Weak source types such as `source_span`, `raw_answer_span`, `regex`, `surface_parser`, `format_validator`, `parser_only`, or `narrower_activation` do not count as independent correctness sources.
 - In `evidence`, include any relevant rejected-run attribution report path and explain how your proposal avoids its identified failure cause.

@@ -3,26 +3,6 @@
 - Visibility: `public_train_only_validation_redacted`
 - Records: `8`
 
-## run_000011
-
-- Baseline: `run_000010`
-- Status: `rejected`
-- Accepted: `False`
-- Gate reason: `train_metric_min_delta`
-- Selected proposal: `P001` Passage-neighborhood retrieval for low-confidence formula cases
-- Train delta: seed -0.26, acc 0.67
-- Failed checks: `train_metric_min_delta`
-
-## run_000012
-
-- Baseline: `run_000010`
-- Status: `rejected`
-- Accepted: `False`
-- Gate reason: `train_metric_min_delta`
-- Selected proposal: `P001` Route evidence verifier for formula answers
-- Train delta: seed -2.43, acc -1.33
-- Failed checks: `train_metric_min_delta`
-
 ## run_000013
 
 - Baseline: `run_000010`
@@ -66,19 +46,39 @@
 ## run_000017
 
 - Baseline: `run_000016`
-- Status: `rejected`
+- Status: `skipped`
 - Accepted: `False`
-- Gate reason: `train_metric_min_delta`
-- Selected proposal: `P002` Direct fallback passage retrieval solver
-- Train delta: seed -4.72, acc -2.66
-- Failed checks: `train_metric_min_delta, train_acc_regression_tolerance`
+- Gate reason: `pilot_gate_rejected_before_full_evaluation`
+- Selected proposal: `P001` Token-safe topic profile router
+- Train delta: seed -0.11, acc 0.67
+- Failed checks: ``
 
 ## run_000018
 
 - Baseline: `run_000016`
-- Status: `rejected`
+- Status: `skipped`
 - Accepted: `False`
-- Gate reason: `train_metric_min_delta`
-- Selected proposal: `P001` Numeric candidate evidence arbitration
-- Train delta: seed -4.15, acc -4.0
-- Failed checks: `train_metric_min_delta, train_acc_regression_tolerance`
+- Gate reason: `pilot_gate_rejected_before_full_evaluation`
+- Selected proposal: `P001` Numeric success gate with downstream continuation
+- Train delta: seed -2.85, acc -2.0
+- Failed checks: ``
+
+## run_000019
+
+- Baseline: `run_000016`
+- Status: `skipped`
+- Accepted: `False`
+- Gate reason: `pilot_gate_rejected_before_full_evaluation`
+- Selected proposal: `P002` Semiconductor table evidence retrieval
+- Train delta: seed -0.36, acc 0.0
+- Failed checks: ``
+
+## run_000020
+
+- Baseline: `run_000016`
+- Status: `skipped`
+- Accepted: `False`
+- Gate reason: `pilot_gate_rejected_before_full_evaluation`
+- Selected proposal: `P001` Guarded direct-fallback consensus selector
+- Train delta: seed 0.5, acc 2.67
+- Failed checks: ``

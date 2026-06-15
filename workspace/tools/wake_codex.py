@@ -151,19 +151,27 @@ def list_run_manifests(runs_dir: Path, repo_root: Path) -> list[dict]:
         except (OSError, json.JSONDecodeError):
             continue
         official_eval = manifest.get("official_eval") or {}
-        metrics = official_eval.get("metrics") or {}
+        composite_metrics = manifest.get("composite_metrics") or {}
+        metrics = composite_metrics if composite_metrics else (official_eval.get("metrics") or {})
+        metrics_path = (
+            ((manifest.get("targeted_train") or {}).get("composite_summary_path"))
+            if composite_metrics
+            else official_eval.get("metrics_path")
+        )
         manifests.append(
             {
                 "run_id": manifest.get("run_id", manifest_path.parent.name),
                 "status": manifest.get("status"),
                 "dataset_count": manifest.get("dataset_count"),
+                "actual_evaluated_count": manifest.get("actual_evaluated_count"),
+                "evaluation_mode": manifest.get("evaluation_mode"),
                 "predictions": manifest.get("predictions"),
                 "traces_dir": manifest.get("traces_dir"),
                 "eval_dir": manifest.get("eval_dir"),
                 "official_eval_status": official_eval.get("status"),
                 "seed": metrics.get("seed"),
                 "acc": metrics.get("acc"),
-                "metrics_path": official_eval.get("metrics_path"),
+                "metrics_path": metrics_path,
                 "manifest": display_path(manifest_path, repo_root),
             }
         )
@@ -196,6 +204,8 @@ def compact_run_manifest_index(state: dict, run_manifests: list[dict], recent_li
             "run_id": manifest.get("run_id"),
             "status": manifest.get("status"),
             "dataset_count": manifest.get("dataset_count"),
+            "actual_evaluated_count": manifest.get("actual_evaluated_count"),
+            "evaluation_mode": manifest.get("evaluation_mode"),
             "official_eval_status": manifest.get("official_eval_status"),
             "seed": manifest.get("seed"),
             "acc": manifest.get("acc"),

@@ -1,7 +1,7 @@
 {
   "schema_version": "run_manifest_index.compact.v1",
-  "generated_at": "2026-06-11T11:04:24.467479+00:00",
-  "total_run_count": 18,
+  "generated_at": "2026-06-12T15:49:31.294258+00:00",
+  "total_run_count": 20,
   "selection_policy": {
     "important_runs": "accepted_best_run_id, best_run_id, latest_run_id",
     "recent_runs": "last 8 by run number",
@@ -17,6 +17,9 @@
       "run_id": "run_000016",
       "status": "completed",
       "dataset_count": 150,
+      "actual_evaluated_count": null,
+      "evaluation_mode": null,
+      "affected_topics": [],
       "official_eval_status": "completed",
       "seed": 56.8,
       "acc": 49.33,
@@ -28,6 +31,8 @@
         "status": "completed",
         "prediction_rows": 150,
         "expected_rows": 150,
+        "logical_dataset_count": null,
+        "actual_evaluated_count": null,
         "empty_answer_count": 0,
         "incomplete_count": 0,
         "complete": true
@@ -50,6 +55,9 @@
       "run_id": "run_000016",
       "status": "completed",
       "dataset_count": 150,
+      "actual_evaluated_count": null,
+      "evaluation_mode": null,
+      "affected_topics": [],
       "official_eval_status": "completed",
       "seed": 56.8,
       "acc": 49.33,
@@ -61,6 +69,8 @@
         "status": "completed",
         "prediction_rows": 150,
         "expected_rows": 150,
+        "logical_dataset_count": null,
+        "actual_evaluated_count": null,
         "empty_answer_count": 0,
         "incomplete_count": 0,
         "complete": true
@@ -80,119 +90,149 @@
       }
     },
     "latest": {
-      "run_id": "run_000018",
+      "run_id": "run_000020",
       "status": "completed",
       "dataset_count": 150,
+      "actual_evaluated_count": 32,
+      "evaluation_mode": "pilot_rejected_composite",
+      "affected_topics": [
+        "ALL"
+      ],
       "official_eval_status": "completed",
-      "seed": 52.65,
-      "acc": 45.33,
-      "manifest": "workspace/runs/run_000018/manifest.json",
-      "predictions": "workspace/runs/run_000018/outputs/predictions.jsonl",
-      "traces_dir": "workspace/runs/run_000018/traces",
-      "metrics_path": "workspace/runs/run_000018/eval/metrics.json",
+      "seed": 57.3,
+      "acc": 52.0,
+      "manifest": "workspace/runs/run_000020/manifest.json",
+      "predictions": "workspace/runs/run_000020/outputs/predictions.jsonl",
+      "traces_dir": "workspace/runs/run_000020/traces",
+      "metrics_path": "workspace/runs/run_000020/analysis/targeted_train/composite_summary.json",
       "prediction_quality": {
         "status": "completed",
-        "prediction_rows": 150,
-        "expected_rows": 150,
+        "prediction_rows": 32,
+        "expected_rows": 32,
+        "logical_dataset_count": 150,
+        "actual_evaluated_count": 32,
         "empty_answer_count": 0,
         "incomplete_count": 0,
         "complete": true
-      },
-      "public_change_evaluation": "workspace/runs/run_000018/analysis/change_evaluation_public.json",
-      "change_outcome": {
-        "status": "rejected",
-        "accepted": false,
-        "gate_reason": "train_metric_min_delta",
-        "failed_checks": [
-          "train_metric_min_delta",
-          "train_acc_regression_tolerance"
-        ],
-        "selected_proposal_id": "P001",
-        "selected_title": "Numeric candidate evidence arbitration",
-        "train_delta": {
-          "seed": -4.15,
-          "acc": -4.0
-        }
       }
     }
   },
   "recent_runs": [
     {
-      "run_id": "run_000018",
+      "run_id": "run_000020",
       "status": "completed",
       "dataset_count": 150,
+      "actual_evaluated_count": 32,
+      "evaluation_mode": "pilot_rejected_composite",
+      "affected_topics": [
+        "ALL"
+      ],
       "official_eval_status": "completed",
-      "seed": 52.65,
-      "acc": 45.33,
-      "manifest": "workspace/runs/run_000018/manifest.json",
-      "predictions": "workspace/runs/run_000018/outputs/predictions.jsonl",
-      "traces_dir": "workspace/runs/run_000018/traces",
-      "metrics_path": "workspace/runs/run_000018/eval/metrics.json",
+      "seed": 57.3,
+      "acc": 52.0,
+      "manifest": "workspace/runs/run_000020/manifest.json",
+      "predictions": "workspace/runs/run_000020/outputs/predictions.jsonl",
+      "traces_dir": "workspace/runs/run_000020/traces",
+      "metrics_path": "workspace/runs/run_000020/analysis/targeted_train/composite_summary.json",
       "prediction_quality": {
         "status": "completed",
-        "prediction_rows": 150,
-        "expected_rows": 150,
+        "prediction_rows": 32,
+        "expected_rows": 32,
+        "logical_dataset_count": 150,
+        "actual_evaluated_count": 32,
         "empty_answer_count": 0,
         "incomplete_count": 0,
         "complete": true
-      },
-      "public_change_evaluation": "workspace/runs/run_000018/analysis/change_evaluation_public.json",
-      "change_outcome": {
-        "status": "rejected",
-        "accepted": false,
-        "gate_reason": "train_metric_min_delta",
-        "failed_checks": [
-          "train_metric_min_delta",
-          "train_acc_regression_tolerance"
-        ],
-        "selected_proposal_id": "P001",
-        "selected_title": "Numeric candidate evidence arbitration",
-        "train_delta": {
-          "seed": -4.15,
-          "acc": -4.0
-        }
+      }
+    },
+    {
+      "run_id": "run_000019",
+      "status": "completed",
+      "dataset_count": 150,
+      "actual_evaluated_count": 30,
+      "evaluation_mode": "pilot_rejected_composite",
+      "affected_topics": [
+        "Semiconductors"
+      ],
+      "official_eval_status": "completed",
+      "seed": 56.44,
+      "acc": 49.33,
+      "manifest": "workspace/runs/run_000019/manifest.json",
+      "predictions": "workspace/runs/run_000019/outputs/predictions.jsonl",
+      "traces_dir": "workspace/runs/run_000019/traces",
+      "metrics_path": "workspace/runs/run_000019/analysis/targeted_train/composite_summary.json",
+      "prediction_quality": {
+        "status": "completed",
+        "prediction_rows": 30,
+        "expected_rows": 30,
+        "logical_dataset_count": 150,
+        "actual_evaluated_count": 30,
+        "empty_answer_count": 0,
+        "incomplete_count": 0,
+        "complete": true
+      }
+    },
+    {
+      "run_id": "run_000018",
+      "status": "completed",
+      "dataset_count": 150,
+      "actual_evaluated_count": 29,
+      "evaluation_mode": "pilot_rejected_composite",
+      "affected_topics": [
+        "ALL"
+      ],
+      "official_eval_status": "completed",
+      "seed": 53.95,
+      "acc": 47.33,
+      "manifest": "workspace/runs/run_000018/manifest.json",
+      "predictions": "workspace/runs/run_000018/outputs/predictions.jsonl",
+      "traces_dir": "workspace/runs/run_000018/traces",
+      "metrics_path": "workspace/runs/run_000018/analysis/targeted_train/composite_summary.json",
+      "prediction_quality": {
+        "status": "completed",
+        "prediction_rows": 29,
+        "expected_rows": 29,
+        "logical_dataset_count": 150,
+        "actual_evaluated_count": 29,
+        "empty_answer_count": 0,
+        "incomplete_count": 0,
+        "complete": true
       }
     },
     {
       "run_id": "run_000017",
       "status": "completed",
       "dataset_count": 150,
+      "actual_evaluated_count": 19,
+      "evaluation_mode": "pilot_rejected_composite",
+      "affected_topics": [
+        "ALL"
+      ],
       "official_eval_status": "completed",
-      "seed": 52.08,
-      "acc": 46.67,
+      "seed": 56.69,
+      "acc": 50.0,
       "manifest": "workspace/runs/run_000017/manifest.json",
       "predictions": "workspace/runs/run_000017/outputs/predictions.jsonl",
       "traces_dir": "workspace/runs/run_000017/traces",
-      "metrics_path": "workspace/runs/run_000017/eval/metrics.json",
+      "metrics_path": "workspace/runs/run_000017/analysis/targeted_train/composite_summary.json",
       "prediction_quality": {
         "status": "completed",
-        "prediction_rows": 150,
-        "expected_rows": 150,
+        "prediction_rows": 19,
+        "expected_rows": 19,
+        "logical_dataset_count": 150,
+        "actual_evaluated_count": 19,
         "empty_answer_count": 0,
         "incomplete_count": 0,
         "complete": true
-      },
-      "public_change_evaluation": "workspace/runs/run_000017/analysis/change_evaluation_public.json",
-      "change_outcome": {
-        "status": "rejected",
-        "accepted": false,
-        "gate_reason": "train_metric_min_delta",
-        "failed_checks": [
-          "train_metric_min_delta",
-          "train_acc_regression_tolerance"
-        ],
-        "selected_proposal_id": "P002",
-        "selected_title": "Direct fallback passage retrieval solver",
-        "train_delta": {
-          "seed": -4.72,
-          "acc": -2.66
-        }
       }
     },
     {
       "run_id": "run_000016",
       "status": "completed",
       "dataset_count": 150,
+      "actual_evaluated_count": null,
+      "evaluation_mode": null,
+      "affected_topics": [],
       "official_eval_status": "completed",
       "seed": 56.8,
       "acc": 49.33,
@@ -204,6 +244,8 @@
         "status": "completed",
         "prediction_rows": 150,
         "expected_rows": 150,
+        "logical_dataset_count": null,
+        "actual_evaluated_count": null,
         "empty_answer_count": 0,
         "incomplete_count": 0,
         "complete": true
@@ -226,6 +268,9 @@
       "run_id": "run_000015",
       "status": "completed",
       "dataset_count": 150,
+      "actual_evaluated_count": null,
+      "evaluation_mode": null,
+      "affected_topics": [],
       "official_eval_status": "completed",
       "seed": 52.33,
       "acc": 44.67,
@@ -237,6 +282,8 @@
         "status": "completed",
         "prediction_rows": 150,
         "expected_rows": 150,
+        "logical_dataset_count": null,
+        "actual_evaluated_count": null,
         "empty_answer_count": 0,
         "incomplete_count": 0,
         "complete": true
@@ -259,6 +306,9 @@
       "run_id": "run_000014",
       "status": "completed",
       "dataset_count": 150,
+      "actual_evaluated_count": null,
+      "evaluation_mode": null,
+      "affected_topics": [],
       "official_eval_status": "completed",
       "seed": 49.55,
       "acc": 41.33,
@@ -270,6 +320,8 @@
         "status": "completed",
         "prediction_rows": 150,
         "expected_rows": 150,
+        "logical_dataset_count": null,
+        "actual_evaluated_count": null,
         "empty_answer_count": 0,
         "incomplete_count": 0,
         "complete": true
@@ -294,6 +346,9 @@
       "run_id": "run_000013",
       "status": "completed",
       "dataset_count": 150,
+      "actual_evaluated_count": null,
+      "evaluation_mode": null,
+      "affected_topics": [],
       "official_eval_status": "completed",
       "seed": 51.33,
       "acc": 45.33,
@@ -305,6 +360,8 @@
         "status": "completed",
         "prediction_rows": 150,
         "expected_rows": 150,
+        "logical_dataset_count": null,
+        "actual_evaluated_count": null,
         "empty_answer_count": 0,
         "incomplete_count": 0,
         "complete": true
@@ -322,85 +379,45 @@
         "train_delta": {
           "seed": -0.24,
           "acc": 2.0
-        }
-      }
-    },
-    {
-      "run_id": "run_000012",
-      "status": "completed",
-      "dataset_count": 150,
-      "official_eval_status": "completed",
-      "seed": 49.14,
-      "acc": 42.0,
-      "manifest": "workspace/runs/run_000012/manifest.json",
-      "predictions": "workspace/runs/run_000012/outputs/predictions.jsonl",
-      "traces_dir": "workspace/runs/run_000012/traces",
-      "metrics_path": "workspace/runs/run_000012/eval/metrics.json",
-      "prediction_quality": {
-        "status": "completed",
-        "prediction_rows": 150,
-        "expected_rows": 150,
-        "empty_answer_count": 0,
-        "incomplete_count": 0,
-        "complete": true
-      },
-      "public_change_evaluation": "workspace/runs/run_000012/analysis/change_evaluation_public.json",
-      "change_outcome": {
-        "status": "rejected",
-        "accepted": false,
-        "gate_reason": "train_metric_min_delta",
-        "failed_checks": [
-          "train_metric_min_delta"
-        ],
-        "selected_proposal_id": "P001",
-        "selected_title": "Route evidence verifier for formula answers",
-        "train_delta": {
-          "seed": -2.43,
-          "acc": -1.33
-        }
-      }
-    },
-    {
-      "run_id": "run_000011",
-      "status": "completed",
-      "dataset_count": 150,
-      "official_eval_status": "completed",
-      "seed": 51.31,
-      "acc": 44.0,
-      "manifest": "workspace/runs/run_000011/manifest.json",
-      "predictions": "workspace/runs/run_000011/outputs/predictions.jsonl",
-      "traces_dir": "workspace/runs/run_000011/traces",
-      "metrics_path": "workspace/runs/run_000011/eval/metrics.json",
-      "prediction_quality": {
-        "status": "completed",
-        "prediction_rows": 150,
-        "expected_rows": 150,
-        "empty_answer_count": 0,
-        "incomplete_count": 0,
-        "complete": true
-      },
-      "public_change_evaluation": "workspace/runs/run_000011/analysis/change_evaluation_public.json",
-      "change_outcome": {
-        "status": "rejected",
-        "accepted": false,
-        "gate_reason": "train_metric_min_delta",
-        "failed_checks": [
-          "train_metric_min_delta"
-        ],
-        "selected_proposal_id": "P001",
-        "selected_title": "Passage-neighborhood retrieval for low-confidence formula cases",
-        "train_delta": {
-          "seed": -0.26,
-          "acc": 0.67
         }
       }
     }
   ],
   "top_seed_runs": [
     {
+      "run_id": "run_000020",
+      "status": "completed",
+      "dataset_count": 150,
+      "actual_evaluated_count": 32,
+      "evaluation_mode": "pilot_rejected_composite",
+      "affected_topics": [
+        "ALL"
+      ],
+      "official_eval_status": "completed",
+      "seed": 57.3,
+      "acc": 52.0,
+      "manifest": "workspace/runs/run_000020/manifest.json",
+      "predictions": "workspace/runs/run_000020/outputs/predictions.jsonl",
+      "traces_dir": "workspace/runs/run_000020/traces",
+      "metrics_path": "workspace/runs/run_000020/analysis/targeted_train/composite_summary.json",
+      "prediction_quality": {
+        "status": "completed",
+        "prediction_rows": 32,
+        "expected_rows": 32,
+        "logical_dataset_count": 150,
+        "actual_evaluated_count": 32,
+        "empty_answer_count": 0,
+        "incomplete_count": 0,
+        "complete": true
+      }
+    },
+    {
       "run_id": "run_000016",
       "status": "completed",
       "dataset_count": 150,
+      "actual_evaluated_count": null,
+      "evaluation_mode": null,
+      "affected_topics": [],
       "official_eval_status": "completed",
       "seed": 56.8,
       "acc": 49.33,
@@ -412,6 +429,8 @@
         "status": "completed",
         "prediction_rows": 150,
         "expected_rows": 150,
+        "logical_dataset_count": null,
+        "actual_evaluated_count": null,
         "empty_answer_count": 0,
         "incomplete_count": 0,
         "complete": true
@@ -431,149 +450,149 @@
       }
     },
     {
-      "run_id": "run_000018",
-      "status": "completed",
-      "dataset_count": 150,
-      "official_eval_status": "completed",
-      "seed": 52.65,
-      "acc": 45.33,
-      "manifest": "workspace/runs/run_000018/manifest.json",
-      "predictions": "workspace/runs/run_000018/outputs/predictions.jsonl",
-      "traces_dir": "workspace/runs/run_000018/traces",
-      "metrics_path": "workspace/runs/run_000018/eval/metrics.json",
-      "prediction_quality": {
-        "status": "completed",
-        "prediction_rows": 150,
-        "expected_rows": 150,
-        "empty_answer_count": 0,
-        "incomplete_count": 0,
-        "complete": true
-      },
-      "public_change_evaluation": "workspace/runs/run_000018/analysis/change_evaluation_public.json",
-      "change_outcome": {
-        "status": "rejected",
-        "accepted": false,
-        "gate_reason": "train_metric_min_delta",
-        "failed_checks": [
-          "train_metric_min_delta",
-          "train_acc_regression_tolerance"
-        ],
-        "selected_proposal_id": "P001",
-        "selected_title": "Numeric candidate evidence arbitration",
-        "train_delta": {
-          "seed": -4.15,
-          "acc": -4.0
-        }
-      }
-    },
-    {
-      "run_id": "run_000015",
-      "status": "completed",
-      "dataset_count": 150,
-      "official_eval_status": "completed",
-      "seed": 52.33,
-      "acc": 44.67,
-      "manifest": "workspace/runs/run_000015/manifest.json",
-      "predictions": "workspace/runs/run_000015/outputs/predictions.jsonl",
-      "traces_dir": "workspace/runs/run_000015/traces",
-      "metrics_path": "workspace/runs/run_000015/eval/metrics.json",
-      "prediction_quality": {
-        "status": "completed",
-        "prediction_rows": 150,
-        "expected_rows": 150,
-        "empty_answer_count": 0,
-        "incomplete_count": 0,
-        "complete": true
-      },
-      "public_change_evaluation": "workspace/runs/run_000015/analysis/change_evaluation_public.json",
-      "change_outcome": {
-        "status": "accepted",
-        "accepted": true,
-        "gate_reason": "candidate_train_metric_improved",
-        "failed_checks": [],
-        "selected_proposal_id": "P001",
-        "selected_title": "Semiconductor evidence route arbitration",
-        "train_delta": {
-          "seed": 0.76,
-          "acc": 1.34
-        }
-      }
-    },
-    {
       "run_id": "run_000017",
       "status": "completed",
       "dataset_count": 150,
+      "actual_evaluated_count": 19,
+      "evaluation_mode": "pilot_rejected_composite",
+      "affected_topics": [
+        "ALL"
+      ],
       "official_eval_status": "completed",
-      "seed": 52.08,
-      "acc": 46.67,
+      "seed": 56.69,
+      "acc": 50.0,
       "manifest": "workspace/runs/run_000017/manifest.json",
       "predictions": "workspace/runs/run_000017/outputs/predictions.jsonl",
       "traces_dir": "workspace/runs/run_000017/traces",
-      "metrics_path": "workspace/runs/run_000017/eval/metrics.json",
+      "metrics_path": "workspace/runs/run_000017/analysis/targeted_train/composite_summary.json",
       "prediction_quality": {
         "status": "completed",
-        "prediction_rows": 150,
-        "expected_rows": 150,
+        "prediction_rows": 19,
+        "expected_rows": 19,
+        "logical_dataset_count": 150,
+        "actual_evaluated_count": 19,
         "empty_answer_count": 0,
         "incomplete_count": 0,
         "complete": true
-      },
-      "public_change_evaluation": "workspace/runs/run_000017/analysis/change_evaluation_public.json",
-      "change_outcome": {
-        "status": "rejected",
-        "accepted": false,
-        "gate_reason": "train_metric_min_delta",
-        "failed_checks": [
-          "train_metric_min_delta",
-          "train_acc_regression_tolerance"
-        ],
-        "selected_proposal_id": "P002",
-        "selected_title": "Direct fallback passage retrieval solver",
-        "train_delta": {
-          "seed": -4.72,
-          "acc": -2.66
-        }
       }
     },
     {
-      "run_id": "run_000010",
+      "run_id": "run_000019",
       "status": "completed",
       "dataset_count": 150,
+      "actual_evaluated_count": 30,
+      "evaluation_mode": "pilot_rejected_composite",
+      "affected_topics": [
+        "Semiconductors"
+      ],
       "official_eval_status": "completed",
-      "seed": 51.57,
-      "acc": 43.33,
-      "manifest": "workspace/runs/run_000010/manifest.json",
-      "predictions": "workspace/runs/run_000010/outputs/predictions.jsonl",
-      "traces_dir": "workspace/runs/run_000010/traces",
-      "metrics_path": "workspace/runs/run_000010/eval/metrics.json",
+      "seed": 56.44,
+      "acc": 49.33,
+      "manifest": "workspace/runs/run_000019/manifest.json",
+      "predictions": "workspace/runs/run_000019/outputs/predictions.jsonl",
+      "traces_dir": "workspace/runs/run_000019/traces",
+      "metrics_path": "workspace/runs/run_000019/analysis/targeted_train/composite_summary.json",
       "prediction_quality": {
         "status": "completed",
-        "prediction_rows": 150,
-        "expected_rows": 150,
+        "prediction_rows": 30,
+        "expected_rows": 30,
+        "logical_dataset_count": 150,
+        "actual_evaluated_count": 30,
         "empty_answer_count": 0,
         "incomplete_count": 0,
         "complete": true
-      },
-      "public_change_evaluation": "workspace/runs/run_000010/analysis/change_evaluation_public.json",
-      "change_outcome": {
-        "status": "accepted",
-        "accepted": true,
-        "gate_reason": "candidate_train_metric_improved",
-        "failed_checks": [],
-        "selected_proposal_id": "P001",
-        "selected_title": "Formula-chunk retrieval router",
-        "train_delta": {
-          "seed": 2.58,
-          "acc": 1.33
-        }
+      }
+    },
+    {
+      "run_id": "run_000018",
+      "status": "completed",
+      "dataset_count": 150,
+      "actual_evaluated_count": 29,
+      "evaluation_mode": "pilot_rejected_composite",
+      "affected_topics": [
+        "ALL"
+      ],
+      "official_eval_status": "completed",
+      "seed": 53.95,
+      "acc": 47.33,
+      "manifest": "workspace/runs/run_000018/manifest.json",
+      "predictions": "workspace/runs/run_000018/outputs/predictions.jsonl",
+      "traces_dir": "workspace/runs/run_000018/traces",
+      "metrics_path": "workspace/runs/run_000018/analysis/targeted_train/composite_summary.json",
+      "prediction_quality": {
+        "status": "completed",
+        "prediction_rows": 29,
+        "expected_rows": 29,
+        "logical_dataset_count": 150,
+        "actual_evaluated_count": 29,
+        "empty_answer_count": 0,
+        "incomplete_count": 0,
+        "complete": true
       }
     }
   ],
   "top_acc_runs": [
     {
+      "run_id": "run_000020",
+      "status": "completed",
+      "dataset_count": 150,
+      "actual_evaluated_count": 32,
+      "evaluation_mode": "pilot_rejected_composite",
+      "affected_topics": [
+        "ALL"
+      ],
+      "official_eval_status": "completed",
+      "seed": 57.3,
+      "acc": 52.0,
+      "manifest": "workspace/runs/run_000020/manifest.json",
+      "predictions": "workspace/runs/run_000020/outputs/predictions.jsonl",
+      "traces_dir": "workspace/runs/run_000020/traces",
+      "metrics_path": "workspace/runs/run_000020/analysis/targeted_train/composite_summary.json",
+      "prediction_quality": {
+        "status": "completed",
+        "prediction_rows": 32,
+        "expected_rows": 32,
+        "logical_dataset_count": 150,
+        "actual_evaluated_count": 32,
+        "empty_answer_count": 0,
+        "incomplete_count": 0,
+        "complete": true
+      }
+    },
+    {
+      "run_id": "run_000017",
+      "status": "completed",
+      "dataset_count": 150,
+      "actual_evaluated_count": 19,
+      "evaluation_mode": "pilot_rejected_composite",
+      "affected_topics": [
+        "ALL"
+      ],
+      "official_eval_status": "completed",
+      "seed": 56.69,
+      "acc": 50.0,
+      "manifest": "workspace/runs/run_000017/manifest.json",
+      "predictions": "workspace/runs/run_000017/outputs/predictions.jsonl",
+      "traces_dir": "workspace/runs/run_000017/traces",
+      "metrics_path": "workspace/runs/run_000017/analysis/targeted_train/composite_summary.json",
+      "prediction_quality": {
+        "status": "completed",
+        "prediction_rows": 19,
+        "expected_rows": 19,
+        "logical_dataset_count": 150,
+        "actual_evaluated_count": 19,
+        "empty_answer_count": 0,
+        "incomplete_count": 0,
+        "complete": true
+      }
+    },
+    {
       "run_id": "run_000016",
       "status": "completed",
       "dataset_count": 150,
+      "actual_evaluated_count": null,
+      "evaluation_mode": null,
+      "affected_topics": [],
       "official_eval_status": "completed",
       "seed": 56.8,
       "acc": 49.33,
@@ -585,6 +604,8 @@
         "status": "completed",
         "prediction_rows": 150,
         "expected_rows": 150,
+        "logical_dataset_count": null,
+        "actual_evaluated_count": null,
         "empty_answer_count": 0,
         "incomplete_count": 0,
         "complete": true
@@ -604,143 +625,57 @@
       }
     },
     {
-      "run_id": "run_000017",
+      "run_id": "run_000019",
       "status": "completed",
       "dataset_count": 150,
+      "actual_evaluated_count": 30,
+      "evaluation_mode": "pilot_rejected_composite",
+      "affected_topics": [
+        "Semiconductors"
+      ],
       "official_eval_status": "completed",
-      "seed": 52.08,
-      "acc": 46.67,
-      "manifest": "workspace/runs/run_000017/manifest.json",
-      "predictions": "workspace/runs/run_000017/outputs/predictions.jsonl",
-      "traces_dir": "workspace/runs/run_000017/traces",
-      "metrics_path": "workspace/runs/run_000017/eval/metrics.json",
+      "seed": 56.44,
+      "acc": 49.33,
+      "manifest": "workspace/runs/run_000019/manifest.json",
+      "predictions": "workspace/runs/run_000019/outputs/predictions.jsonl",
+      "traces_dir": "workspace/runs/run_000019/traces",
+      "metrics_path": "workspace/runs/run_000019/analysis/targeted_train/composite_summary.json",
       "prediction_quality": {
         "status": "completed",
-        "prediction_rows": 150,
-        "expected_rows": 150,
+        "prediction_rows": 30,
+        "expected_rows": 30,
+        "logical_dataset_count": 150,
+        "actual_evaluated_count": 30,
         "empty_answer_count": 0,
         "incomplete_count": 0,
         "complete": true
-      },
-      "public_change_evaluation": "workspace/runs/run_000017/analysis/change_evaluation_public.json",
-      "change_outcome": {
-        "status": "rejected",
-        "accepted": false,
-        "gate_reason": "train_metric_min_delta",
-        "failed_checks": [
-          "train_metric_min_delta",
-          "train_acc_regression_tolerance"
-        ],
-        "selected_proposal_id": "P002",
-        "selected_title": "Direct fallback passage retrieval solver",
-        "train_delta": {
-          "seed": -4.72,
-          "acc": -2.66
-        }
       }
     },
     {
       "run_id": "run_000018",
       "status": "completed",
       "dataset_count": 150,
+      "actual_evaluated_count": 29,
+      "evaluation_mode": "pilot_rejected_composite",
+      "affected_topics": [
+        "ALL"
+      ],
       "official_eval_status": "completed",
-      "seed": 52.65,
-      "acc": 45.33,
+      "seed": 53.95,
+      "acc": 47.33,
       "manifest": "workspace/runs/run_000018/manifest.json",
       "predictions": "workspace/runs/run_000018/outputs/predictions.jsonl",
       "traces_dir": "workspace/runs/run_000018/traces",
-      "metrics_path": "workspace/runs/run_000018/eval/metrics.json",
+      "metrics_path": "workspace/runs/run_000018/analysis/targeted_train/composite_summary.json",
       "prediction_quality": {
         "status": "completed",
-        "prediction_rows": 150,
-        "expected_rows": 150,
+        "prediction_rows": 29,
+        "expected_rows": 29,
+        "logical_dataset_count": 150,
+        "actual_evaluated_count": 29,
         "empty_answer_count": 0,
         "incomplete_count": 0,
         "complete": true
-      },
-      "public_change_evaluation": "workspace/runs/run_000018/analysis/change_evaluation_public.json",
-      "change_outcome": {
-        "status": "rejected",
-        "accepted": false,
-        "gate_reason": "train_metric_min_delta",
-        "failed_checks": [
-          "train_metric_min_delta",
-          "train_acc_regression_tolerance"
-        ],
-        "selected_proposal_id": "P001",
-        "selected_title": "Numeric candidate evidence arbitration",
-        "train_delta": {
-          "seed": -4.15,
-          "acc": -4.0
-        }
-      }
-    },
-    {
-      "run_id": "run_000013",
-      "status": "completed",
-      "dataset_count": 150,
-      "official_eval_status": "completed",
-      "seed": 51.33,
-      "acc": 45.33,
-      "manifest": "workspace/runs/run_000013/manifest.json",
-      "predictions": "workspace/runs/run_000013/outputs/predictions.jsonl",
-      "traces_dir": "workspace/runs/run_000013/traces",
-      "metrics_path": "workspace/runs/run_000013/eval/metrics.json",
-      "prediction_quality": {
-        "status": "completed",
-        "prediction_rows": 150,
-        "expected_rows": 150,
-        "empty_answer_count": 0,
-        "incomplete_count": 0,
-        "complete": true
-      },
-      "public_change_evaluation": "workspace/runs/run_000013/analysis/change_evaluation_public.json",
-      "change_outcome": {
-        "status": "rejected",
-        "accepted": false,
-        "gate_reason": "train_metric_min_delta",
-        "failed_checks": [
-          "train_metric_min_delta"
-        ],
-        "selected_proposal_id": "P001",
-        "selected_title": "Semiconductor numeric recipe solver",
-        "train_delta": {
-          "seed": -0.24,
-          "acc": 2.0
-        }
-      }
-    },
-    {
-      "run_id": "run_000015",
-      "status": "completed",
-      "dataset_count": 150,
-      "official_eval_status": "completed",
-      "seed": 52.33,
-      "acc": 44.67,
-      "manifest": "workspace/runs/run_000015/manifest.json",
-      "predictions": "workspace/runs/run_000015/outputs/predictions.jsonl",
-      "traces_dir": "workspace/runs/run_000015/traces",
-      "metrics_path": "workspace/runs/run_000015/eval/metrics.json",
-      "prediction_quality": {
-        "status": "completed",
-        "prediction_rows": 150,
-        "expected_rows": 150,
-        "empty_answer_count": 0,
-        "incomplete_count": 0,
-        "complete": true
-      },
-      "public_change_evaluation": "workspace/runs/run_000015/analysis/change_evaluation_public.json",
-      "change_outcome": {
-        "status": "accepted",
-        "accepted": true,
-        "gate_reason": "candidate_train_metric_improved",
-        "failed_checks": [],
-        "selected_proposal_id": "P001",
-        "selected_title": "Semiconductor evidence route arbitration",
-        "train_delta": {
-          "seed": 0.76,
-          "acc": 1.34
-        }
       }
     }
   ]

@@ -28,6 +28,19 @@ Implementation rules:
 - Do not hard-code dataset IDs, ground-truth answers, trace outputs, scores, topic rows, validation/test facts, or run-specific lookups.
 - Do not read or print `api_key.json`.
 - Do not inspect `private_workspace/datasets/validation.json`, `private_workspace/datasets/test.json`, raw validation/test traces, private validation/test predictions, answers, ground truth, or files under `private_workspace/private_eval/`.
+- You must declare the smallest training-topic evaluation scope that should be re-run for this implementation. The controller will re-evaluate only those affected training topics and combine them with the current best cached results for all unaffected topics.
+- Allowed training topics are: `Magnetism`, `Semiconductors`, `Theoretical Foundations`, `Others`, `Superconductivity`, `Strongly Correlated Systems`.
+- Use `mode: "topic_targeted"` only when the code change is genuinely topic-local. If you modify global answer generation, shared direct-chat prompting, common fallback routing, final answer selection, output schema handling, API/retry behavior, or any mechanism that can affect all topics, set `mode: "full_train"` and `affected_topics: ["ALL"]`.
+- Do not choose a narrow topic scope to save evaluation cost if the implementation can plausibly change answers outside that scope.
+- The controller pilot gate is enabled in this workspace. You must write a `pilot_plan` in `change_manifest.json`; do not set `pilot_plan.enabled` to false.
+- The pilot plan is your responsibility as implementer. Choose broad, rule-based buckets that should expose the implemented mechanism before the controller spends a full targeted/full-train evaluation. The controller will validate and execute your buckets, not invent fallback buckets.
+- Pilot buckets should be defined by criteria such as topics, answer types, expected baseline routes, baseline score ranges, broad text terms, or small explicit id sets only when the proposal truly requires them. Do not write per-id explanations.
+- Supported pilot bucket criteria keys are exactly: `topics`, `expected_topics`, `outside_topics`, `answer_types`, `outside_answer_types`, `routes`, `baseline_routes`, `outside_routes`, `baseline_score_min`, `baseline_score_max`, `text_terms`, `broad_text_terms`, and `ids`. Unsupported keys fail controller validation instead of being ignored.
+- Do not use criteria that the controller cannot evaluate, such as helper fallback reasons, trace-internal profile values, selected source IDs, or predicted post-change behavior. Express those ideas through supported broad proxies such as baseline route, topic, answer type, baseline score range, and question text terms.
+- The pilot dataset is sampled from the training set and the controller reuses pilot results inside the staged composite train result; choose pilot buckets that are subsets of the same evaluation scope you declared.
+- Include at least one opportunity bucket where the new mechanism is expected to change answers, and at least one guardrail/control bucket that should not regress. For `full_train` changes, include a negative/control bucket outside the most expected activation slice when possible.
+- Every bucket must be broad enough to select real training examples. Empty buckets are invalid, buckets filled below half of their requested count are invalid, and the total selected pilot size must be at least 75% of the requested budget unless the declared evaluation scope itself has fewer records.
+- If a bucket might be sparse, reduce its requested count, widen only its supported criteria, or replace it with a broader control/opportunity bucket. Do not rely on the controller to invent fallback buckets.
 
 Write `{change_manifest_path}` before stopping. Use this JSON shape:
 ```json
@@ -43,6 +56,51 @@ Write `{change_manifest_path}` before stopping. Use this JSON shape:
   "behavior_changed_only_when": "Precise runtime condition required before old behavior changes.",
   "fallback_behavior": "How the implementation returns to old behavior when confidence is low or an error occurs.",
   "expected_trace_signal": ["Trace fields or metadata that show activation/fallback."],
+  "evaluation_scope": {
+    "mode": "topic_targeted",
+    "affected_topics": ["One or more allowed training topic names, or ALL for full_train."],
+    "rationale": "Why this is the minimal set of training topics that can be affected.",
+    "scope_confidence": "high|medium|low",
+    "full_train_required": false
+  },
+  "pilot_plan": {
+    "schema_version": "pilot_plan.v1",
+    "budget": 32,
+    "rationale": "Why these broad buckets can cheaply test expected upside and regressions.",
+    "expected_affected_routes": ["direct_chat_or_fallback"],
+    "expected_affected_answer_types": ["Expression"],
+    "buckets": [
+      {
+        "name": "opportunity",
+        "description": "Low or medium baseline-score items in the declared activation scope where the new mechanism should change answers.",
+        "count": 18,
+        "criteria": {
+          "topics": ["Semiconductors"],
+          "answer_types": ["Expression"],
+          "baseline_score_max": 80,
+          "broad_text_terms": ["band gap", "semiconductor", "carrier"]
+        }
+      },
+      {
+        "name": "stability_control",
+        "description": "Representative in-scope items where the mechanism should preserve exact hits and avoid broad route disturbance.",
+        "count": 8,
+        "criteria": {
+          "topics": ["Semiconductors"],
+          "baseline_score_min": 60
+        }
+      },
+      {
+        "name": "negative_control",
+        "description": "Out-of-scope or nearby items where the mechanism should not broadly disturb answers.",
+        "count": 6,
+        "criteria": {
+          "outside_topics": ["Semiconductors"],
+          "baseline_score_min": 60
+        }
+      }
+    ]
+  },
   "implementation_scope": "Files and code paths intentionally touched.",
   "rollback_plan": "How to disable or remove this mechanism cleanly.",
   "risk": "Implementation and generalization risk.",
@@ -54,4 +112,5 @@ Write `{change_manifest_path}` before stopping. Use this JSON shape:
 Before finishing:
 1. Run `python -m py_compile {candidate_entry}`.
 2. If you create or modify helper `.py` files, compile those files too.
-3. Stop after implementation and local checks. The controller will run official training evaluation and a full private validation monitor.
+3. Ensure `evaluation_scope` honestly reflects the code paths you changed.
+4. Stop after implementation and local checks. The controller will run targeted official training evaluation when possible and a full private validation monitor only after the training gate passes.

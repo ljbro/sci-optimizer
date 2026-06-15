@@ -1,6 +1,6 @@
 {
   "schema_version": "public_objective.v1",
-  "generated_at": "2026-06-11T11:04:24.591944+00:00",
+  "generated_at": "2026-06-12T15:49:31.427303+00:00",
   "primary_objective": "maximize official training SEED; validation is run every round as a private monitor for generalization",
   "metric": "seed",
   "acceptance_mode": "train_metric",
@@ -14,14 +14,14 @@
   "run_identity": {
     "accepted_best_run_id": "run_000016",
     "best_run_id": "run_000016",
-    "latest_run_id": "run_000018",
-    "next_run_number": 19,
-    "next_loop_number": 10
+    "latest_run_id": "run_000020",
+    "next_run_number": 21,
+    "next_loop_number": 9
   },
   "paths": {
     "repo_root": "/inspire/qb-ilm/project/cq-scientific-cooperation-zone/chenjia-CZXS25210233/sci_optimizer",
-    "candidate_dir": "private_workspace/loops/loop_000009/candidates/round_001",
-    "candidate_entry": "private_workspace/loops/loop_000009/candidates/round_001/evaluation.py",
+    "candidate_dir": "private_workspace/loops/loop_000008/candidates/round_001",
+    "candidate_entry": "private_workspace/loops/loop_000008/candidates/round_001/evaluation.py",
     "accepted_best_dir": "workspace/best",
     "config": "workspace/config.json",
     "state": "workspace/state.json",

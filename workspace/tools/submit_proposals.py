@@ -413,13 +413,6 @@ def validate_proposal_diversity(
             f"Proposal diversity policy requires at least 2 distinct mechanism_group values; got {distinct_groups}."
         )
 
-    surface_ids = [proposal["id"] for proposal in proposals if proposal.get("is_answer_surface")]
-    if surface_ids:
-        raise ValueError(
-            "Proposal diversity policy currently forbids answer-surface/finalizer/postprocess proposals; "
-            f"got {surface_ids}."
-        )
-
     cooled_families = cooldown_families(family_history)
     cooled_groups = cooldown_groups(family_history)
     cooled_proposals = []

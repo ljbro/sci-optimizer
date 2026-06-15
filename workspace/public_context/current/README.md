@@ -29,10 +29,11 @@ Rejected-run attribution history is scoped to the current accepted best baseline
 - Submit exactly the requested number of proposals when the proposer prompt requests 3.
 - The proposal tool requires at least two distinct intervention layers across the proposal set.
 - The proposal tool also requires at least two distinct mechanism groups when three proposals are requested.
-- The proposal tool currently forbids answer-surface/finalizer/postprocess proposals because repeated surface cleanup has shown a low ceiling.
+- The proposal tool allows answer-surface/finalizer/postprocess proposals, but tags them for extra scrutiny and cooldown tracking.
 - Use `family_history.json` to avoid repeatedly proposing recently failed mechanism families or cooled-down mechanism groups.
 - Use `attribution_history.json` to distinguish causal failures from noisy score movement and to identify narrow salvageable slices from rejected candidates.
-- A proposal in a cooled-down family/group needs a genuinely independent source of correctness, not just a narrower surface rule.
+- A proposal in a cooled-down family/group needs a genuinely independent source of correctness, not just narrower activation or surface cleanup.
 - Cooled-down-family/group proposals must include `new_correctness_source`, `correctness_source_type`, `why_recent_failure_is_avoided`, and `why_not_surface_variant` in `expected_impact`.
-- Spend proposal slots on non-surface mechanisms such as retrieval grounding, reasoning/verification, answer selection, prompting, or execution reliability.
+- Finalizer proposals should be answer-type aware, bounded, traceable, and backed by a structured/formal validator or another credible correctness signal.
+- Diversify proposal slots across mechanism groups such as retrieval grounding, reasoning/verification, answer selection, prompting, finalization, or execution reliability.
 - Prefer mechanisms with plausible training SEED upside, held-out transfer, and measurable trace signals.

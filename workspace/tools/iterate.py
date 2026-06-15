@@ -140,6 +140,15 @@ def run_summary(repo_root: Path, runs_dir: Path, run_id: str | None) -> dict | N
             "acc": None,
         }
     manifest = load_json(manifest_path)
+    composite = load_targeted_train_summary(repo_root, runs_dir, run_id)
+    if composite is not None:
+        return composite_run_summary(
+            repo_root=repo_root,
+            runs_dir=runs_dir,
+            run_id=run_id,
+            manifest=manifest,
+            composite=composite,
+        )
     metrics = official_metrics_from_manifest(manifest)
     return {
         "run_id": run_id,
@@ -176,7 +185,11 @@ def prediction_quality_summary(repo_root: Path, runs_dir: Path, run_id: str | No
     if not manifest_path.exists():
         return result
     manifest = load_json(manifest_path)
-    result["expected_rows"] = manifest.get("dataset_count")
+    result["expected_rows"] = manifest.get("actual_evaluated_count") or manifest.get("dataset_count")
+    if manifest.get("evaluation_mode") or manifest.get("composite_dataset_count"):
+        result["evaluation_mode"] = manifest.get("evaluation_mode")
+        result["logical_dataset_count"] = manifest.get("dataset_count")
+        result["actual_evaluated_count"] = manifest.get("actual_evaluated_count")
     predictions_value = manifest.get("predictions")
     if not predictions_value:
         result["status"] = "missing_predictions_path"
@@ -327,9 +340,1198 @@ def train_topic_rows_for_run(repo_root: Path, runs_dir: Path, run_id: str | None
         manifest = load_json(manifest_path)
     except (OSError, json.JSONDecodeError):
         return {}
+    composite = load_targeted_train_summary(repo_root, runs_dir, run_id)
+    if composite is not None:
+        topics = composite.get("topics") or {}
+        return {topic: row for topic, row in topics.items() if topic != "Overall"}
     eval_dir = resolve_repo_path(repo_root, manifest.get("eval_dir", str(run_dir / "eval")))
     rows = official_table_rows_from_eval(eval_dir, run_dir / "logs")
     return {topic: row for topic, row in rows.items() if topic != "Overall"}
+
+
+def load_json_data(path: Path) -> object:
+    with path.open(encoding="utf-8") as f:
+        return json.load(f)
+
+
+def load_dataset_records(path: Path, limit: int | None = None) -> list[dict]:
+    data = load_json_data(path)
+    if not isinstance(data, list):
+        raise ValueError(f"Expected dataset list in {path}")
+    records = [item for item in data if isinstance(item, dict)]
+    if len(records) != len(data):
+        raise ValueError(f"Expected every dataset item to be an object in {path}")
+    if limit is not None:
+        return records[:limit]
+    return records
+
+
+def dataset_hash_for_records(records: list[dict]) -> str:
+    encoded = (json.dumps(records, ensure_ascii=False, indent=2) + "\n").encode("utf-8")
+    return hashlib.sha256(encoded).hexdigest()
+
+
+def dataset_index(item: dict, row_number: int) -> object:
+    return item.get("id", item.get("index", row_number))
+
+
+def result_index(item: dict, row_number: int) -> object:
+    return item.get("index", item.get("id", row_number))
+
+
+def index_key(value: object) -> str:
+    return str(value)
+
+
+def available_train_topics(records: list[dict]) -> list[str]:
+    return sorted({str(item.get("topic") or "").strip() for item in records if str(item.get("topic") or "").strip()})
+
+
+def topic_lookup(records: list[dict]) -> dict[str, str]:
+    lookup = {}
+    for topic in available_train_topics(records):
+        lookup[topic] = topic
+        lookup[topic.lower()] = topic
+        lookup[re.sub(r"[^a-z0-9]+", "_", topic.lower()).strip("_")] = topic
+    return lookup
+
+
+def normalize_scope_topics(values: object, records: list[dict]) -> tuple[list[str], list[str]]:
+    if not isinstance(values, list):
+        return [], ["affected_topics_not_list"]
+    lookup = topic_lookup(records)
+    topics = []
+    errors = []
+    for raw in values:
+        text = str(raw or "").strip()
+        if not text:
+            errors.append("empty_topic")
+            continue
+        if text.upper() == "ALL":
+            return ["ALL"], []
+        normalized = lookup.get(text) or lookup.get(text.lower())
+        if normalized is None:
+            normalized = lookup.get(re.sub(r"[^a-z0-9]+", "_", text.lower()).strip("_"))
+        if normalized is None:
+            errors.append(f"unknown_topic:{text}")
+            continue
+        if normalized not in topics:
+            topics.append(normalized)
+    if not topics and not errors:
+        errors.append("affected_topics_empty")
+    return topics, errors
+
+
+def score_from_result(row: dict) -> float | None:
+    scores = row.get("score_list")
+    if isinstance(scores, list) and scores:
+        try:
+            return float(scores[0])
+        except (TypeError, ValueError):
+            return None
+    score = row.get("score")
+    try:
+        return float(score)
+    except (TypeError, ValueError):
+        return None
+
+
+def metric_round(value: float | None) -> float | None:
+    if value is None:
+        return None
+    return round(float(value), 2)
+
+
+def aggregate_result_rows(rows: list[dict]) -> dict:
+    grouped: dict[str, list[float]] = {}
+    overall_scores = []
+    for row in rows:
+        score = score_from_result(row)
+        if score is None:
+            continue
+        topic = str(row.get("topic") or "Unknown").strip() or "Unknown"
+        grouped.setdefault(topic, []).append(score)
+        overall_scores.append(score)
+
+    def summarize(scores: list[float]) -> dict:
+        if not scores:
+            return {"count": 0, "seed": None, "acc": None}
+        count = len(scores)
+        return {
+            "count": count,
+            "seed": metric_round(sum(scores) / count),
+            "acc": metric_round(100.0 * sum(1 for score in scores if score == 100.0) / count),
+        }
+
+    topics = {topic: summarize(scores) for topic, scores in sorted(grouped.items())}
+    overall = summarize(overall_scores)
+    return {
+        "overall": overall,
+        "topics": topics,
+    }
+
+
+def official_final_results_path(repo_root: Path, runs_dir: Path, run_id: str | None) -> Path | None:
+    if not run_id:
+        return None
+    run_dir = runs_dir / run_id
+    manifest_path = run_dir / "manifest.json"
+    if not manifest_path.exists():
+        return None
+    manifest = load_json(manifest_path)
+    eval_dir = resolve_repo_path(repo_root, manifest.get("eval_dir", str(run_dir / "eval")))
+    path = eval_dir / "predictions_official_eval" / "predictions_final_results.json"
+    return path if path.exists() else None
+
+
+def load_run_final_results(repo_root: Path, runs_dir: Path, run_id: str | None) -> list[dict]:
+    path = official_final_results_path(repo_root, runs_dir, run_id)
+    if path is None:
+        raise FileNotFoundError(f"Official final results not found for run {run_id}")
+    data = load_json_data(path)
+    if not isinstance(data, list):
+        raise ValueError(f"Expected official final results list in {path}")
+    return [item for item in data if isinstance(item, dict)]
+
+
+def targeted_train_summary_path_from_manifest(repo_root: Path, manifest: dict) -> Path | None:
+    targeted = manifest.get("targeted_train") or {}
+    summary_path = targeted.get("composite_summary_path")
+    if not summary_path:
+        return None
+    path = resolve_repo_path(repo_root, summary_path)
+    return path if path.exists() else None
+
+
+def load_targeted_train_summary(repo_root: Path, runs_dir: Path, run_id: str | None) -> dict | None:
+    if not run_id:
+        return None
+    manifest_path = runs_dir / run_id / "manifest.json"
+    if not manifest_path.exists():
+        return None
+    try:
+        manifest = load_json(manifest_path)
+    except (OSError, json.JSONDecodeError):
+        return None
+    summary_path = targeted_train_summary_path_from_manifest(repo_root, manifest)
+    if summary_path is None:
+        return None
+    try:
+        summary = load_json(summary_path)
+    except (OSError, json.JSONDecodeError):
+        return None
+    return summary if isinstance(summary, dict) else None
+
+
+def composite_run_summary(
+    *,
+    repo_root: Path,
+    runs_dir: Path,
+    run_id: str,
+    manifest: dict,
+    composite: dict,
+) -> dict:
+    overall = composite.get("overall") or {}
+    targeted = manifest.get("targeted_train") or {}
+    return {
+        "run_id": run_id,
+        "manifest": display_path(runs_dir / run_id / "manifest.json", repo_root),
+        "status": manifest.get("status"),
+        "dataset_count": overall.get("count") or composite.get("composite_dataset_count"),
+        "actual_evaluated_count": composite.get("actual_evaluated_count"),
+        "predictions": manifest.get("predictions"),
+        "traces_dir": manifest.get("traces_dir"),
+        "eval_status": (manifest.get("official_eval") or {}).get("status"),
+        "seed": overall.get("seed"),
+        "acc": overall.get("acc"),
+        "metrics_path": targeted.get("composite_summary_path"),
+        "evaluation_mode": composite.get("evaluation_mode", "topic_targeted_composite"),
+        "affected_topics": composite.get("affected_topics") or [],
+        "target_run_id": composite.get("target_run_id") or run_id,
+        "overall": overall,
+        "topics": composite.get("topics") or {},
+    }
+
+
+def apply_composite_train_summary_to_manifest(manifest: dict, summary: dict) -> None:
+    """Promote a targeted/pilot composite result to the run manifest's logical train view."""
+
+    overall = summary.get("overall") or {}
+    target_dataset = summary.get("target_dataset") or {}
+    actual_count = summary.get("actual_evaluated_count") or target_dataset.get("count")
+    composite_count = summary.get("composite_dataset_count") or overall.get("count")
+
+    if "actual_evaluation" not in manifest:
+        manifest["actual_evaluation"] = {
+            "dataset": manifest.get("dataset"),
+            "dataset_hash": manifest.get("dataset_hash"),
+            "dataset_count": manifest.get("dataset_count"),
+            "predictions": manifest.get("predictions"),
+            "traces_dir": manifest.get("traces_dir"),
+            "official_eval_prediction_rows": (manifest.get("official_eval") or {}).get("prediction_rows"),
+            "official_eval_metrics": (manifest.get("official_eval") or {}).get("metrics"),
+        }
+
+    manifest["evaluation_mode"] = summary.get("evaluation_mode", "topic_targeted_composite")
+    manifest["actual_evaluated_count"] = actual_count
+    manifest["target_dataset_count"] = actual_count
+    manifest["composite_dataset_count"] = composite_count
+    if composite_count is not None:
+        manifest["dataset_count"] = composite_count
+    if summary.get("dataset_hash"):
+        manifest["dataset_hash"] = summary.get("dataset_hash")
+    manifest["composite_metrics"] = {
+        "seed": overall.get("seed"),
+        "acc": overall.get("acc"),
+        "count": overall.get("count") or composite_count,
+    }
+
+
+def targeted_train_policy(config: dict) -> dict:
+    raw = config.get("targeted_train_evaluation") or {}
+    return {
+        "enabled": bool(raw.get("enabled", False)),
+        "missing_scope_policy": str(raw.get("missing_scope_policy", "reject_without_eval")),
+        "default_mode": str(raw.get("default_mode", "topic_targeted")),
+        "metric": str(raw.get("metric", "seed")),
+        "materialize_composite": bool(raw.get("materialize_composite", True)),
+    }
+
+
+def pilot_gate_policy(config: dict) -> dict:
+    raw = config.get("pilot_gate") or {}
+    return {
+        "enabled": bool(raw.get("enabled", False)),
+        "default_budget": int(raw.get("default_budget", 32)),
+        "global_change_budget": int(raw.get("global_change_budget", 50)),
+        "min_selected_fraction": float(raw.get("min_selected_fraction", 0.75)),
+        "min_bucket_fill_fraction": float(raw.get("min_bucket_fill_fraction", 0.5)),
+        "empty_bucket_is_error": bool(raw.get("empty_bucket_is_error", True)),
+        "unsupported_criteria_is_error": bool(raw.get("unsupported_criteria_is_error", True)),
+        "min_pilot_seed_delta": float(raw.get("min_pilot_seed_delta", 0.0)),
+        "min_changed_answer_count": int(raw.get("min_changed_answer_count", 1)),
+        "max_exact_hit_losses": int(raw.get("max_exact_hit_losses", 0)),
+        "low_score_threshold": float(raw.get("low_score_threshold", 60.0)),
+    }
+
+
+def first_answer_text(row: dict | None) -> str:
+    if not row:
+        return ""
+    answers = row.get("llm_answer")
+    if isinstance(answers, list) and answers:
+        return str(answers[0] or "").strip()
+    return str(row.get("answer") or row.get("prediction") or "").strip()
+
+
+def result_rows_by_index(rows: list[dict]) -> dict[str, dict]:
+    return {
+        index_key(result_index(row, row_number)): row
+        for row_number, row in enumerate(rows, start=1)
+    }
+
+
+def dataset_records_by_index(records: list[dict]) -> dict[str, dict]:
+    return {
+        index_key(dataset_index(item, row_number)): item
+        for row_number, item in enumerate(records, start=1)
+    }
+
+
+def args_with_dataset_path(args: argparse.Namespace, repo_root: Path, dataset_path: Path) -> argparse.Namespace:
+    values = vars(args).copy()
+    values["dataset_path"] = display_path(dataset_path, repo_root)
+    values["limit"] = None
+    return argparse.Namespace(**values)
+
+
+def safe_file_label(value: object) -> str:
+    text = re.sub(r"[^A-Za-z0-9_.-]+", "_", str(value or "").strip()).strip("_")
+    return text or "candidate"
+
+
+def candidate_change_manifest(candidate_dir: Path) -> dict | None:
+    path = candidate_dir / "change_manifest.json"
+    if not path.exists():
+        return None
+    try:
+        data = load_json(path)
+    except (OSError, json.JSONDecodeError):
+        return None
+    return data if isinstance(data, dict) else None
+
+
+def inferred_trace_route(trace: dict) -> str:
+    intervention = trace.get("intervention")
+    if isinstance(intervention, dict):
+        route = str(intervention.get("route") or intervention.get("name") or "").strip()
+        if route:
+            return route
+    for name, flags in (
+        ("numeric_solver", ("numeric_solver_used",)),
+        ("formula_evidence", ("helper_used",)),
+        ("dense_formula_backoff", ("helper_used",)),
+        ("semiconductor_evidence", ("helper_used",)),
+        ("semiconductor_route_arbitrator", ("replacement_used", "helper_used")),
+    ):
+        section = trace.get(name)
+        if isinstance(section, dict) and any(bool(section.get(flag)) for flag in flags):
+            return name
+    for key, value in trace.items():
+        if key in {"dataset_record", "api_request", "api_response", "prediction_record", "runtime"}:
+            continue
+        if not isinstance(value, dict):
+            continue
+        if (
+            value.get("submitted") is True
+            or value.get("profile_used") is True
+            or value.get("repair_used") is True
+            or value.get("replacement_used") is True
+            or value.get("helper_used") is True
+        ):
+            return key
+    return "direct_chat_or_fallback"
+
+
+def load_trace_route_map(repo_root: Path, runs_dir: Path, run_id: str | None) -> dict[str, str]:
+    if not run_id:
+        return {}
+    manifest_path = runs_dir / run_id / "manifest.json"
+    if not manifest_path.exists():
+        return {}
+    try:
+        manifest = load_json(manifest_path)
+    except (OSError, json.JSONDecodeError):
+        return {}
+    traces_value = manifest.get("traces_dir")
+    if not traces_value:
+        return {}
+    traces_dir = resolve_repo_path(repo_root, traces_value)
+    if not traces_dir.exists():
+        return {}
+    routes: dict[str, str] = {}
+    for trace_path in sorted(traces_dir.glob("item_*.json")):
+        try:
+            trace = load_json(trace_path)
+        except (OSError, json.JSONDecodeError):
+            continue
+        index = trace.get("index")
+        if index is None:
+            index = (trace.get("prediction_record") or {}).get("index")
+        if index is not None:
+            routes[index_key(index)] = inferred_trace_route(trace)
+    return routes
+
+
+def normalize_string_values(value: object) -> list[str]:
+    if value is None:
+        return []
+    if isinstance(value, list):
+        return [str(item).strip() for item in value if str(item or "").strip()]
+    text = str(value).strip()
+    return [text] if text else []
+
+
+def score_for_index(rows_by_index: dict[str, dict], key: str) -> float | None:
+    return score_from_result(rows_by_index.get(key) or {})
+
+
+PILOT_CRITERIA_KEYS = {
+    "topics",
+    "expected_topics",
+    "outside_topics",
+    "answer_types",
+    "outside_answer_types",
+    "routes",
+    "baseline_routes",
+    "outside_routes",
+    "baseline_score_min",
+    "baseline_score_max",
+    "ids",
+    "text_terms",
+    "broad_text_terms",
+}
+
+
+def pilot_bucket_unknown_criteria(criteria: dict) -> list[str]:
+    return sorted(str(key) for key in criteria if str(key) not in PILOT_CRITERIA_KEYS)
+
+
+def record_matches_pilot_criteria(record: dict, metadata: dict, criteria: dict) -> bool:
+    topics = normalize_string_values(criteria.get("topics") or criteria.get("expected_topics"))
+    if topics and "ALL" not in {topic.upper() for topic in topics}:
+        if str(record.get("topic") or "").strip() not in set(topics):
+            return False
+    outside_topics = set(normalize_string_values(criteria.get("outside_topics")))
+    if outside_topics and str(record.get("topic") or "").strip() in outside_topics:
+        return False
+
+    answer_type = str(record.get("answer_type") or "").strip().lower()
+    answer_types = {value.lower() for value in normalize_string_values(criteria.get("answer_types"))}
+    if answer_types and answer_type not in answer_types:
+        return False
+    outside_answer_types = {value.lower() for value in normalize_string_values(criteria.get("outside_answer_types"))}
+    if outside_answer_types and answer_type in outside_answer_types:
+        return False
+
+    routes = set(normalize_string_values(criteria.get("routes") or criteria.get("baseline_routes")))
+    if routes and metadata.get("baseline_route") not in routes:
+        return False
+    outside_routes = set(normalize_string_values(criteria.get("outside_routes")))
+    if outside_routes and metadata.get("baseline_route") in outside_routes:
+        return False
+
+    score = metadata.get("baseline_score")
+    if criteria.get("baseline_score_min") is not None and (score is None or float(score) < float(criteria["baseline_score_min"])):
+        return False
+    if criteria.get("baseline_score_max") is not None and (score is None or float(score) > float(criteria["baseline_score_max"])):
+        return False
+
+    ids = {index_key(value) for value in normalize_string_values(criteria.get("ids"))}
+    if ids and index_key(metadata.get("index")) not in ids:
+        return False
+
+    terms = [
+        term.lower()
+        for term in (
+            normalize_string_values(criteria.get("text_terms"))
+            + normalize_string_values(criteria.get("broad_text_terms"))
+        )
+    ]
+    if terms:
+        text = " ".join(
+            str(record.get(key) or "")
+            for key in ("context", "question", "symbol", "topic", "answer_type")
+        ).lower()
+        if not any(term in text for term in terms):
+            return False
+    return True
+
+
+def bucket_sort_key(name: str, metadata: dict) -> tuple:
+    score = metadata.get("baseline_score")
+    score_value = float(score) if score is not None else 50.0
+    index_value = run_id_number(str(metadata.get("index")))
+    if name in {"high_score_guardrail", "stability_control", "negative_control"}:
+        return (-score_value, index_value)
+    return (score_value, index_value)
+
+
+def build_pilot_selection(
+    *,
+    train_records: list[dict],
+    baseline_rows: list[dict],
+    baseline_routes: dict[str, str],
+    scope: dict,
+    change_manifest: dict | None,
+    policy: dict,
+) -> dict:
+    if not policy["enabled"]:
+        return {
+            "schema_version": "pilot_selection.v1",
+            "enabled": False,
+            "valid": True,
+            "errors": [],
+            "warnings": ["pilot_gate_disabled"],
+            "selected_indices": [],
+            "buckets": [],
+            "raw_plan": None,
+        }
+    if not change_manifest or "pilot_plan" not in change_manifest:
+        return {
+            "schema_version": "pilot_selection.v1",
+            "enabled": True,
+            "valid": False,
+            "errors": ["missing_pilot_plan"],
+            "warnings": [],
+            "selected_indices": [],
+            "buckets": [],
+            "raw_plan": None,
+        }
+    pilot_plan = change_manifest.get("pilot_plan")
+    if not isinstance(pilot_plan, dict):
+        return {
+            "schema_version": "pilot_selection.v1",
+            "enabled": True,
+            "valid": False,
+            "errors": ["pilot_plan_not_object"],
+            "warnings": [],
+            "selected_indices": [],
+            "buckets": [],
+            "raw_plan": pilot_plan,
+        }
+    if pilot_plan.get("enabled") is False:
+        return {
+            "schema_version": "pilot_selection.v1",
+            "enabled": False,
+            "valid": False,
+            "errors": ["pilot_plan_disabled_while_gate_enabled"],
+            "warnings": [],
+            "selected_indices": [],
+            "buckets": [],
+            "raw_plan": pilot_plan,
+        }
+    raw_buckets = pilot_plan.get("buckets")
+    if not isinstance(raw_buckets, list) or not raw_buckets:
+        return {
+            "schema_version": "pilot_selection.v1",
+            "enabled": True,
+            "valid": False,
+            "errors": ["missing_pilot_plan_buckets"],
+            "warnings": [],
+            "selected_indices": [],
+            "buckets": [],
+            "raw_plan": pilot_plan,
+        }
+
+    baseline_by_index = result_rows_by_index(baseline_rows)
+    records_by_key = dataset_records_by_index(train_records)
+    metadata_by_key = {}
+    for row_number, record in enumerate(train_records, start=1):
+        idx = dataset_index(record, row_number)
+        key = index_key(idx)
+        metadata_by_key[key] = {
+            "index": idx,
+            "baseline_score": score_for_index(baseline_by_index, key),
+            "baseline_route": baseline_routes.get(key, "unknown"),
+        }
+
+    buckets = raw_buckets
+    selected_keys: list[str] = []
+    selected_set: set[str] = set()
+    bucket_records = []
+    errors = []
+    warnings = []
+    for bucket in buckets:
+        if not isinstance(bucket, dict):
+            errors.append("pilot_bucket_not_object")
+            continue
+        name = safe_file_label(bucket.get("name") or "pilot_bucket")
+        criteria = bucket.get("criteria") if isinstance(bucket.get("criteria"), dict) else {
+            key: value
+            for key, value in bucket.items()
+            if key not in {"name", "count", "description"}
+        }
+        try:
+            count = int(bucket.get("count", 0) or 0)
+        except (TypeError, ValueError):
+            count = 0
+        if count <= 0:
+            errors.append(f"pilot_bucket_nonpositive_count:{name}")
+            continue
+        if not criteria:
+            errors.append(f"pilot_bucket_missing_criteria:{name}")
+            continue
+        unknown_criteria = pilot_bucket_unknown_criteria(criteria)
+        if unknown_criteria:
+            message = f"pilot_bucket_unsupported_criteria:{name}:{','.join(unknown_criteria)}"
+            if policy.get("unsupported_criteria_is_error", True):
+                errors.append(message)
+            else:
+                warnings.append(message)
+        matches = []
+        for key, record in records_by_key.items():
+            if key in selected_set:
+                continue
+            if record_matches_pilot_criteria(record, metadata_by_key.get(key, {}), criteria):
+                matches.append(key)
+        matches.sort(key=lambda key: bucket_sort_key(name, metadata_by_key.get(key, {})))
+        chosen = matches[: max(0, count)]
+        for key in chosen:
+            selected_set.add(key)
+            selected_keys.append(key)
+        bucket_records.append(
+            {
+                "name": name,
+                "description": str(bucket.get("description") or ""),
+                "criteria": criteria,
+                "requested_count": count,
+                "selected_count": len(chosen),
+                "indices": [metadata_by_key[key]["index"] for key in chosen],
+            }
+        )
+        if len(chosen) < count:
+            warnings.append(f"pilot_bucket_underfilled:{name}:{len(chosen)}/{count}")
+        if len(chosen) <= 0 and policy.get("empty_bucket_is_error", True):
+            errors.append(f"pilot_bucket_empty:{name}")
+        min_bucket_fill_fraction = max(0.0, float(policy.get("min_bucket_fill_fraction", 0.0)))
+        if count > 1 and min_bucket_fill_fraction > 0 and len(chosen) / count < min_bucket_fill_fraction:
+            errors.append(
+                f"pilot_bucket_below_min_fill:{name}:{len(chosen)}/{count}<"
+                f"{min_bucket_fill_fraction:.2f}"
+            )
+
+    max_budget = policy["global_change_budget"] if scope.get("mode") == "full_train" else policy["default_budget"]
+    try:
+        budget = int(pilot_plan.get("budget", max_budget) or 0)
+    except (TypeError, ValueError):
+        budget = 0
+
+    selected_indices = [metadata_by_key[key]["index"] for key in selected_keys]
+    if budget <= 0:
+        errors.append("pilot_budget_nonpositive")
+    if budget > max_budget:
+        errors.append(f"pilot_budget_exceeds_policy:{budget}>{max_budget}")
+    if selected_indices and budget > 0 and len(selected_indices) > budget:
+        errors.append(f"pilot_selection_exceeds_budget:{len(selected_indices)}>{budget}")
+    if not selected_indices:
+        errors.append("pilot_selection_empty")
+    if budget > 0 and selected_indices:
+        scope_topics = set(scope.get("affected_topics") or [])
+        if scope.get("mode") == "full_train" or "ALL" in scope_topics:
+            scope_record_count = len(train_records)
+        else:
+            scope_record_count = sum(
+                1
+                for item in train_records
+                if str(item.get("topic") or "").strip() in scope_topics
+            )
+        min_selected_fraction = max(0.0, min(1.0, float(policy.get("min_selected_fraction", 0.0))))
+        min_selected_count = int(budget * min_selected_fraction)
+        if min_selected_count < budget * min_selected_fraction:
+            min_selected_count += 1
+        min_selected_count = min(budget, scope_record_count, max(1, min_selected_count))
+        if len(selected_indices) < min_selected_count:
+            errors.append(f"pilot_selection_below_minimum:{len(selected_indices)}<{min_selected_count}")
+    if selected_indices and len(selected_indices) < min(4, budget):
+        warnings.append("pilot_selection_smaller_than_requested")
+    return {
+        "schema_version": "pilot_selection.v1",
+        "enabled": True,
+        "valid": not errors,
+        "errors": errors,
+        "warnings": warnings,
+        "budget": budget,
+        "max_budget": max_budget,
+        "selected_count": len(selected_indices),
+        "selected_indices": selected_indices,
+        "buckets": bucket_records,
+        "raw_plan": pilot_plan,
+    }
+
+
+def evaluation_scope_from_manifest(
+    *,
+    candidate_dir: Path,
+    train_records: list[dict],
+    policy: dict,
+) -> dict:
+    manifest = candidate_change_manifest(candidate_dir)
+    allowed_topics = available_train_topics(train_records)
+    result = {
+        "schema_version": "evaluation_scope_resolution.v1",
+        "valid": False,
+        "mode": None,
+        "affected_topics": [],
+        "allowed_topics": allowed_topics,
+        "errors": [],
+        "warnings": [],
+        "raw_scope": None,
+    }
+    if manifest is None:
+        result["errors"].append("missing_or_unreadable_change_manifest")
+        return result
+    raw_scope = manifest.get("evaluation_scope")
+    result["raw_scope"] = raw_scope
+    if raw_scope is None:
+        result["errors"].append("missing_evaluation_scope")
+        return result
+    if not isinstance(raw_scope, dict):
+        result["errors"].append("evaluation_scope_not_object")
+        return result
+
+    mode = str(raw_scope.get("mode") or policy.get("default_mode") or "topic_targeted").strip()
+    full_train_required = bool(raw_scope.get("full_train_required"))
+    topics, topic_errors = normalize_scope_topics(raw_scope.get("affected_topics"), train_records)
+    result["errors"].extend(topic_errors)
+    if full_train_required or mode == "full_train" or topics == ["ALL"]:
+        ignorable_topic_errors = [error for error in result["errors"] if error.startswith("affected_topics")]
+        if ignorable_topic_errors:
+            result["warnings"].extend(ignorable_topic_errors)
+        result["errors"] = [error for error in result["errors"] if error not in ignorable_topic_errors]
+        result["mode"] = "full_train"
+        result["affected_topics"] = ["ALL"]
+        result["valid"] = not result["errors"]
+        return result
+    if mode not in {"topic_targeted", "targeted", "topics"}:
+        result["errors"].append(f"unsupported_evaluation_scope_mode:{mode}")
+        return result
+    if not topics:
+        result["errors"].append("affected_topics_empty")
+    result["mode"] = "topic_targeted"
+    result["affected_topics"] = topics
+    result["valid"] = not result["errors"]
+    return result
+
+
+def write_target_topic_dataset(
+    *,
+    repo_root: Path,
+    loop_dir: Path,
+    round_label: str,
+    records: list[dict],
+    affected_topics: list[str],
+) -> dict:
+    selected = [item for item in records if str(item.get("topic") or "").strip() in set(affected_topics)]
+    dataset_dir = loop_dir / "datasets"
+    dataset_dir.mkdir(parents=True, exist_ok=True)
+    path = dataset_dir / f"{safe_file_label(round_label)}_target_train.json"
+    with path.open("w", encoding="utf-8") as f:
+        json.dump(selected, f, ensure_ascii=False, indent=2)
+        f.write("\n")
+    return {
+        "path": display_path(path, repo_root),
+        "count": len(selected),
+        "dataset_hash": dataset_hash_for_records(selected),
+        "affected_topics": affected_topics,
+        "indices": [dataset_index(item, row_number) for row_number, item in enumerate(selected, start=1)],
+    }
+
+
+def write_selected_train_dataset(
+    *,
+    repo_root: Path,
+    loop_dir: Path,
+    round_label: str,
+    records: list[dict],
+    selected_indices: list[object],
+    suffix: str,
+) -> dict:
+    selected_key_set = {index_key(index) for index in selected_indices}
+    selected = [
+        item
+        for row_number, item in enumerate(records, start=1)
+        if index_key(dataset_index(item, row_number)) in selected_key_set
+    ]
+    dataset_dir = loop_dir / "datasets"
+    dataset_dir.mkdir(parents=True, exist_ok=True)
+    path = dataset_dir / f"{safe_file_label(round_label)}_{safe_file_label(suffix)}.json"
+    with path.open("w", encoding="utf-8") as f:
+        json.dump(selected, f, ensure_ascii=False, indent=2)
+        f.write("\n")
+    return {
+        "path": display_path(path, repo_root),
+        "count": len(selected),
+        "dataset_hash": dataset_hash_for_records(selected),
+        "indices": [dataset_index(item, row_number) for row_number, item in enumerate(selected, start=1)],
+    }
+
+
+def best_train_cache_record_from_results(
+    *,
+    repo_root: Path,
+    run_id: str | None,
+    results_path: Path,
+    summary_path: Path | None,
+    dataset_path: Path,
+    dataset_records: list[dict],
+    code_hash: str | None,
+    source: str,
+) -> dict:
+    rows = load_json_data(results_path)
+    if not isinstance(rows, list):
+        raise ValueError(f"Expected result rows in {results_path}")
+    aggregate = aggregate_result_rows([row for row in rows if isinstance(row, dict)])
+    overall = aggregate["overall"]
+    return {
+        "schema_version": "best_train_cache.v1",
+        "source": source,
+        "run_id": run_id,
+        "dataset_path": display_path(dataset_path, repo_root),
+        "dataset_hash": dataset_hash_for_records(dataset_records),
+        "dataset_count": len(dataset_records),
+        "results_path": display_path(results_path, repo_root),
+        "summary_path": display_path(summary_path, repo_root) if summary_path else None,
+        "code_hash": code_hash,
+        "seed": overall.get("seed"),
+        "acc": overall.get("acc"),
+        "updated_at": utc_now(),
+    }
+
+
+def cache_record_is_usable(repo_root: Path, record: dict, dataset_path: Path, dataset_records: list[dict]) -> bool:
+    if not isinstance(record, dict):
+        return False
+    if record.get("schema_version") != "best_train_cache.v1":
+        return False
+    if record.get("dataset_hash") != dataset_hash_for_records(dataset_records):
+        return False
+    if record.get("dataset_count") != len(dataset_records):
+        return False
+    results_path = record.get("results_path")
+    return bool(results_path and resolve_repo_path(repo_root, results_path).exists())
+
+
+def ensure_best_train_cache(
+    *,
+    repo_root: Path,
+    config: dict,
+    state_path: Path,
+    runs_dir: Path,
+    dataset_path: Path,
+    dataset_records: list[dict],
+) -> dict:
+    state = load_json(state_path)
+    existing = state.get("best_train_cache")
+    if cache_record_is_usable(repo_root, existing, dataset_path, dataset_records):
+        return existing
+
+    run_id = state.get("accepted_best_run_id") or state.get("best_run_id")
+    if not run_id:
+        raise ValueError("No accepted best run id available for best_train_cache initialization.")
+
+    manifest_path = runs_dir / run_id / "manifest.json"
+    if not manifest_path.exists():
+        raise FileNotFoundError(f"Best run manifest not found: {manifest_path}")
+    manifest = load_json(manifest_path)
+    summary = load_targeted_train_summary(repo_root, runs_dir, run_id)
+    if summary is not None:
+        targeted = manifest.get("targeted_train") or {}
+        results_path = resolve_repo_path(repo_root, targeted["composite_results_path"])
+        summary_path = resolve_repo_path(repo_root, targeted["composite_summary_path"])
+        source = "targeted_composite_run"
+    else:
+        results_path = official_final_results_path(repo_root, runs_dir, run_id)
+        if results_path is None:
+            raise FileNotFoundError(f"Best run official final results not found for {run_id}")
+        metrics_path = (manifest.get("official_eval") or {}).get("metrics_path")
+        summary_path = resolve_repo_path(repo_root, metrics_path) if metrics_path else None
+        source = "official_full_run"
+    record = best_train_cache_record_from_results(
+        repo_root=repo_root,
+        run_id=run_id,
+        results_path=results_path,
+        summary_path=summary_path if summary_path and summary_path.exists() and summary_path.is_file() else None,
+        dataset_path=dataset_path,
+        dataset_records=dataset_records,
+        code_hash=hash_directory(resolve_repo_path(repo_root, configured_best_dir(config))),
+        source=source,
+    )
+    state["best_train_cache"] = record
+    write_json(state_path, state)
+    return record
+
+
+def load_best_cache_rows(repo_root: Path, cache: dict) -> list[dict]:
+    path = resolve_repo_path(repo_root, cache["results_path"])
+    data = load_json_data(path)
+    if not isinstance(data, list):
+        raise ValueError(f"Expected best cache result rows in {path}")
+    return [item for item in data if isinstance(item, dict)]
+
+
+def build_composite_train_result(
+    *,
+    train_records: list[dict],
+    baseline_rows: list[dict],
+    candidate_rows: list[dict],
+    affected_topics: list[str],
+) -> tuple[list[dict], dict]:
+    affected = set(affected_topics)
+    baseline_by_index = {
+        index_key(result_index(row, row_number)): row
+        for row_number, row in enumerate(baseline_rows, start=1)
+    }
+    candidate_by_index = {
+        index_key(result_index(row, row_number)): row
+        for row_number, row in enumerate(candidate_rows, start=1)
+    }
+    composite_rows = []
+    missing_candidate = []
+    missing_baseline = []
+    source_counts = {"candidate": 0, "best_cache": 0}
+    for row_number, item in enumerate(train_records, start=1):
+        idx = dataset_index(item, row_number)
+        key = index_key(idx)
+        topic = str(item.get("topic") or "").strip()
+        if topic in affected:
+            source = "candidate"
+            source_row = candidate_by_index.get(key)
+            if source_row is None:
+                missing_candidate.append(idx)
+                continue
+        else:
+            source = "best_cache"
+            source_row = baseline_by_index.get(key)
+            if source_row is None:
+                missing_baseline.append(idx)
+                continue
+        merged = json.loads(json.dumps(source_row))
+        merged["_composite_source"] = source
+        composite_rows.append(merged)
+        source_counts[source] += 1
+    diagnostics = {
+        "missing_candidate_indices": missing_candidate,
+        "missing_baseline_indices": missing_baseline,
+        "source_counts": source_counts,
+        "complete": not missing_candidate and not missing_baseline and len(composite_rows) == len(train_records),
+    }
+    return composite_rows, diagnostics
+
+
+def build_index_composite_train_result(
+    *,
+    train_records: list[dict],
+    baseline_rows: list[dict],
+    candidate_rows: list[dict],
+) -> tuple[list[dict], dict]:
+    baseline_by_index = result_rows_by_index(baseline_rows)
+    candidate_by_index = result_rows_by_index(candidate_rows)
+    composite_rows = []
+    missing_candidate = []
+    missing_baseline = []
+    source_counts = {"candidate": 0, "best_cache": 0}
+    candidate_indices = set(candidate_by_index)
+    for row_number, item in enumerate(train_records, start=1):
+        idx = dataset_index(item, row_number)
+        key = index_key(idx)
+        if key in candidate_indices:
+            source = "candidate"
+            source_row = candidate_by_index.get(key)
+            if source_row is None:
+                missing_candidate.append(idx)
+                continue
+        else:
+            source = "best_cache"
+            source_row = baseline_by_index.get(key)
+            if source_row is None:
+                missing_baseline.append(idx)
+                continue
+        merged = json.loads(json.dumps(source_row))
+        merged["_composite_source"] = source
+        composite_rows.append(merged)
+        source_counts[source] += 1
+    diagnostics = {
+        "missing_candidate_indices": missing_candidate,
+        "missing_baseline_indices": missing_baseline,
+        "source_counts": source_counts,
+        "candidate_indices": sorted(candidate_indices, key=lambda value: run_id_number(value)),
+        "complete": not missing_candidate and not missing_baseline and len(composite_rows) == len(train_records),
+    }
+    return composite_rows, diagnostics
+
+
+def pilot_gate_decision(
+    *,
+    pilot_indices: list[object],
+    baseline_rows: list[dict],
+    candidate_rows: list[dict],
+    policy: dict,
+) -> dict:
+    baseline_by_index = result_rows_by_index(baseline_rows)
+    candidate_by_index = result_rows_by_index(candidate_rows)
+    rows = []
+    missing_candidate = []
+    for idx in pilot_indices:
+        key = index_key(idx)
+        baseline = baseline_by_index.get(key)
+        candidate = candidate_by_index.get(key)
+        if candidate is None:
+            missing_candidate.append(idx)
+            continue
+        baseline_score = score_from_result(baseline or {})
+        candidate_score = score_from_result(candidate)
+        baseline_answer = first_answer_text(baseline)
+        candidate_answer = first_answer_text(candidate)
+        changed = bool(candidate_answer) and candidate_answer != baseline_answer
+        exact_loss = baseline_score == 100.0 and candidate_score != 100.0
+        rows.append(
+            {
+                "index": idx,
+                "baseline_score": baseline_score,
+                "candidate_score": candidate_score,
+                "delta": None
+                if baseline_score is None or candidate_score is None
+                else round(candidate_score - baseline_score, 4),
+                "answer_changed": changed,
+                "exact_hit_loss": exact_loss,
+            }
+        )
+    baseline_scored = [row["baseline_score"] for row in rows if row["baseline_score"] is not None]
+    candidate_scored = [row["candidate_score"] for row in rows if row["candidate_score"] is not None]
+    baseline_seed = metric_round(sum(baseline_scored) / len(baseline_scored)) if baseline_scored else None
+    candidate_seed = metric_round(sum(candidate_scored) / len(candidate_scored)) if candidate_scored else None
+    seed_delta = None if baseline_seed is None or candidate_seed is None else metric_round(candidate_seed - baseline_seed)
+    changed_count = sum(1 for row in rows if row["answer_changed"])
+    exact_losses = sum(1 for row in rows if row["exact_hit_loss"])
+    checks = [
+        threshold_check(
+            name="pilot_predictions_complete",
+            passed=not missing_candidate and len(candidate_scored) == len(pilot_indices),
+            candidate_value=float(len(missing_candidate)),
+            baseline_value=0.0,
+            threshold=0.0,
+        ),
+        threshold_check(
+            name="pilot_seed_delta",
+            passed=seed_delta is not None and seed_delta >= policy["min_pilot_seed_delta"],
+            candidate_value=seed_delta,
+            baseline_value=0.0,
+            threshold=policy["min_pilot_seed_delta"],
+        ),
+        threshold_check(
+            name="pilot_changed_answer_count",
+            passed=changed_count >= policy["min_changed_answer_count"],
+            candidate_value=float(changed_count),
+            baseline_value=0.0,
+            threshold=float(policy["min_changed_answer_count"]),
+        ),
+        threshold_check(
+            name="pilot_exact_hit_losses",
+            passed=exact_losses <= policy["max_exact_hit_losses"],
+            candidate_value=float(exact_losses),
+            baseline_value=0.0,
+            threshold=float(policy["max_exact_hit_losses"]),
+        ),
+    ]
+    failed = [check["name"] for check in checks if not check["passed"]]
+    missing = [
+        check["name"]
+        for check in checks
+        if check["candidate_value"] is None or check["baseline_value"] is None
+    ]
+    accepted = not failed and not missing
+    return {
+        "schema_version": "pilot_gate_decision.v1",
+        "accepted": accepted,
+        "reason": "pilot_gate_passed" if accepted else (missing[0] if missing else failed[0]),
+        "checks": checks,
+        "failed_checks": failed,
+        "missing_checks": missing,
+        "pilot_count": len(pilot_indices),
+        "scored_count": len(candidate_scored),
+        "baseline_seed": baseline_seed,
+        "candidate_seed": candidate_seed,
+        "seed_delta": seed_delta,
+        "changed_answer_count": changed_count,
+        "exact_hit_losses": exact_losses,
+        "missing_candidate_indices": missing_candidate,
+        "rows": rows,
+    }
+
+
+def write_pilot_gate_record(runs_dir: Path, run_id: str | None, record: dict) -> Path | None:
+    if not run_id:
+        return None
+    path = runs_dir / run_id / "analysis" / "pilot_gate" / "pilot_gate.json"
+    write_json(path, record)
+    return path
+
+
+def materialize_composite_train_result(
+    *,
+    repo_root: Path,
+    runs_dir: Path,
+    run_id: str,
+    train_records: list[dict],
+    target_dataset_manifest: dict,
+    scope: dict,
+    baseline_cache: dict,
+    candidate_rows: list[dict],
+    composite_rows: list[dict],
+    diagnostics: dict,
+    evaluation_mode: str = "topic_targeted_composite",
+) -> dict:
+    run_dir = runs_dir / run_id
+    manifest_path = run_dir / "manifest.json"
+    manifest = load_json(manifest_path)
+    analysis_dir = run_dir / "analysis" / "targeted_train"
+    analysis_dir.mkdir(parents=True, exist_ok=True)
+    composite_results_path = analysis_dir / "composite_final_results.json"
+    with composite_results_path.open("w", encoding="utf-8") as f:
+        json.dump(composite_rows, f, ensure_ascii=False, indent=2)
+        f.write("\n")
+
+    aggregate = aggregate_result_rows(composite_rows)
+    target_aggregate = aggregate_result_rows(candidate_rows)
+    summary = {
+        "schema_version": "topic_targeted_composite_train.v1",
+        "run_id": run_id,
+        "target_run_id": run_id,
+        "evaluation_mode": evaluation_mode,
+        "generated_at": utc_now(),
+        "affected_topics": scope.get("affected_topics") or [],
+        "actual_evaluated_count": target_dataset_manifest.get("count"),
+        "composite_dataset_count": len(train_records),
+        "dataset_hash": dataset_hash_for_records(train_records),
+        "target_dataset": target_dataset_manifest,
+        "baseline_cache": {
+            key: baseline_cache.get(key)
+            for key in ("run_id", "source", "dataset_hash", "dataset_count", "results_path", "summary_path", "seed", "acc")
+        },
+        "target_official": {
+            "overall": target_aggregate.get("overall"),
+            "topics": target_aggregate.get("topics"),
+        },
+        "overall": aggregate.get("overall"),
+        "topics": aggregate.get("topics"),
+        "diagnostics": diagnostics,
+    }
+    summary_path = analysis_dir / "composite_summary.json"
+    write_json(summary_path, summary)
+    scope_path = analysis_dir / "evaluation_scope.json"
+    write_json(scope_path, scope)
+    baseline_ref_path = analysis_dir / "baseline_cache_ref.json"
+    write_json(baseline_ref_path, baseline_cache)
+
+    manifest["targeted_train"] = {
+        "schema_version": "targeted_train_manifest.v1",
+        "evaluation_mode": evaluation_mode,
+        "affected_topics": scope.get("affected_topics") or [],
+        "target_dataset_path": target_dataset_manifest.get("path"),
+        "target_dataset_count": target_dataset_manifest.get("count"),
+        "composite_dataset_count": len(train_records),
+        "composite_results_path": display_path(composite_results_path, repo_root),
+        "composite_summary_path": display_path(summary_path, repo_root),
+        "evaluation_scope_path": display_path(scope_path, repo_root),
+        "baseline_cache_ref_path": display_path(baseline_ref_path, repo_root),
+        "diagnostics": diagnostics,
+    }
+    apply_composite_train_summary_to_manifest(manifest, summary)
+    write_json(manifest_path, manifest)
+    return summary
+
+
+def update_best_train_cache_from_run(
+    *,
+    repo_root: Path,
+    config: dict,
+    state: dict,
+    runs_dir: Path,
+    run_id: str,
+    train_summary: dict,
+) -> dict | None:
+    dataset_path = resolve_repo_path(repo_root, config["dataset_path"])
+    dataset_records = load_dataset_records(dataset_path)
+    manifest_path = runs_dir / run_id / "manifest.json"
+    if not manifest_path.exists():
+        return None
+    manifest = load_json(manifest_path)
+    summary = load_targeted_train_summary(repo_root, runs_dir, run_id)
+    if summary is not None:
+        targeted = manifest.get("targeted_train") or {}
+        results_path = resolve_repo_path(repo_root, targeted["composite_results_path"])
+        summary_path = resolve_repo_path(repo_root, targeted["composite_summary_path"])
+        source = "accepted_targeted_composite"
+    else:
+        results_path = official_final_results_path(repo_root, runs_dir, run_id)
+        if results_path is None:
+            return None
+        metrics_path = train_summary.get("metrics_path")
+        summary_path = resolve_repo_path(repo_root, metrics_path) if metrics_path else None
+        source = "accepted_official_full_run"
+    record = best_train_cache_record_from_results(
+        repo_root=repo_root,
+        run_id=run_id,
+        results_path=results_path,
+        summary_path=summary_path if summary_path and summary_path.exists() and summary_path.is_file() else None,
+        dataset_path=dataset_path,
+        dataset_records=dataset_records,
+        code_hash=hash_directory(resolve_repo_path(repo_root, configured_best_dir(config))),
+        source=source,
+    )
+    state["best_train_cache"] = record
+    return record
 
 
 def validation_topic_rows(summary: dict | None) -> dict[str, dict]:
@@ -1957,12 +3159,13 @@ def write_public_context_readme(
         "- Submit exactly the requested number of proposals when the proposer prompt requests 3.",
         "- The proposal tool requires at least two distinct intervention layers across the proposal set.",
         "- The proposal tool also requires at least two distinct mechanism groups when three proposals are requested.",
-        "- The proposal tool currently forbids answer-surface/finalizer/postprocess proposals because repeated surface cleanup has shown a low ceiling.",
+        "- The proposal tool allows answer-surface/finalizer/postprocess proposals, but tags them for extra scrutiny and cooldown tracking.",
         "- Use `family_history.json` to avoid repeatedly proposing recently failed mechanism families or cooled-down mechanism groups.",
         "- Use `attribution_history.json` to distinguish causal failures from noisy score movement and to identify narrow salvageable slices from rejected candidates.",
-        "- A proposal in a cooled-down family/group needs a genuinely independent source of correctness, not just a narrower surface rule.",
+        "- A proposal in a cooled-down family/group needs a genuinely independent source of correctness, not just narrower activation or surface cleanup.",
         "- Cooled-down-family/group proposals must include `new_correctness_source`, `correctness_source_type`, `why_recent_failure_is_avoided`, and `why_not_surface_variant` in `expected_impact`.",
-        "- Spend proposal slots on non-surface mechanisms such as retrieval grounding, reasoning/verification, answer selection, prompting, or execution reliability.",
+        "- Finalizer proposals should be answer-type aware, bounded, traceable, and backed by a structured/formal validator or another credible correctness signal.",
+        "- Diversify proposal slots across mechanism groups such as retrieval grounding, reasoning/verification, answer selection, prompting, finalization, or execution reliability.",
         "- Prefer mechanisms with plausible training SEED upside, held-out transfer, and measurable trace signals.",
     ]
     context_dir.mkdir(parents=True, exist_ok=True)
@@ -2222,7 +3425,7 @@ def backfill_change_evaluations(
 def public_metric_summary(summary: dict | None) -> dict | None:
     if not summary:
         return None
-    return {
+    public = {
         "run_id": summary.get("run_id"),
         "dataset_count": summary.get("dataset_count"),
         "seed": summary.get("seed"),
@@ -2231,6 +3434,10 @@ def public_metric_summary(summary: dict | None) -> dict | None:
         "eval_status": summary.get("eval_status"),
         "metrics_path": summary.get("metrics_path"),
     }
+    for key in ("evaluation_mode", "actual_evaluated_count", "affected_topics", "target_run_id"):
+        if key in summary:
+            public[key] = summary.get(key)
+    return public
 
 
 def validation_summary_display_path(repo_root: Path, config: dict) -> str:
@@ -2614,6 +3821,13 @@ def validate_reusable_before_run(
     actual_parameters = manifest.get("parameters") or {}
     official_eval = manifest.get("official_eval") or {}
     metrics = official_eval.get("metrics") or {}
+    composite_summary = load_targeted_train_summary(repo_root, runs_dir, run_id)
+    composite_overall = (composite_summary or {}).get("overall") or {}
+    composite_matches_expected = (
+        composite_summary is not None
+        and composite_summary.get("dataset_hash") == expected_dataset_hash
+        and composite_summary.get("composite_dataset_count") == expected_dataset_count
+    )
 
     validation.update(
         {
@@ -2621,14 +3835,22 @@ def validate_reusable_before_run(
             "return_code": manifest.get("return_code"),
             "official_eval_status": official_eval.get("status"),
             "official_eval_return_code": official_eval.get("return_code"),
-            "seed": metrics.get("seed"),
-            "acc": metrics.get("acc"),
+            "seed": composite_overall.get("seed") if composite_summary else metrics.get("seed"),
+            "acc": composite_overall.get("acc") if composite_summary else metrics.get("acc"),
             "accepted_best_code_snapshot_hash": best_code_hash,
             "run_code_snapshot_hash": manifest.get("code_snapshot_hash"),
             "expected_dataset_hash": expected_dataset_hash,
             "run_dataset_hash": manifest.get("dataset_hash"),
             "expected_dataset_count": expected_dataset_count,
             "run_dataset_count": manifest.get("dataset_count"),
+            "composite_train": {
+                "present": composite_summary is not None,
+                "matches_expected_dataset": composite_matches_expected,
+                "evaluation_mode": (composite_summary or {}).get("evaluation_mode"),
+                "actual_evaluated_count": (composite_summary or {}).get("actual_evaluated_count"),
+                "composite_dataset_count": (composite_summary or {}).get("composite_dataset_count"),
+                "dataset_hash": (composite_summary or {}).get("dataset_hash"),
+            },
             "expected_parameters": expected_parameters,
             "run_parameters": actual_parameters,
         }
@@ -2646,11 +3868,21 @@ def validate_reusable_before_run(
         validation["errors"].append("official_metrics_missing_seed_or_acc")
     if best_code_hash != manifest.get("code_snapshot_hash"):
         validation["warnings"].append("accepted_best_code_hash_differs_from_run_snapshot")
-    if expected_dataset_hash != manifest.get("dataset_hash"):
+    if expected_dataset_hash != manifest.get("dataset_hash") and not composite_matches_expected:
         validation["errors"].append("dataset_hash_differs_from_run_snapshot")
-    if expected_dataset_count != manifest.get("dataset_count"):
+    if expected_dataset_count != manifest.get("dataset_count") and not composite_matches_expected:
         validation["errors"].append("dataset_count_differs_from_run_snapshot")
-    if official_eval.get("prediction_rows") not in (None, manifest.get("dataset_count")):
+    if composite_summary is not None and composite_matches_expected:
+        validation["warnings"].append("run_snapshot_is_target_subset_using_composite_train_result")
+    allowed_prediction_rows = {manifest.get("dataset_count")}
+    if composite_summary is not None:
+        allowed_prediction_rows.add(composite_summary.get("actual_evaluated_count"))
+        allowed_prediction_rows.add(manifest.get("actual_evaluated_count"))
+        actual_evaluation = manifest.get("actual_evaluation") or {}
+        allowed_prediction_rows.add(actual_evaluation.get("dataset_count"))
+        allowed_prediction_rows.add(actual_evaluation.get("official_eval_prediction_rows"))
+    allowed_prediction_rows.discard(None)
+    if official_eval.get("prediction_rows") is not None and official_eval.get("prediction_rows") not in allowed_prediction_rows:
         validation["errors"].append("official_prediction_rows_differs_from_dataset_count")
 
     predictions = manifest.get("predictions")
@@ -2680,11 +3912,22 @@ def list_run_manifests(repo_root: Path, runs_dir: Path) -> list[dict]:
         except (OSError, json.JSONDecodeError):
             continue
         metrics = official_metrics_from_manifest(manifest)
+        summary = run_summary(repo_root, runs_dir, manifest.get("run_id", manifest_path.parent.name))
+        if summary and summary.get("evaluation_mode"):
+            metrics = {
+                "seed": summary.get("seed"),
+                "acc": summary.get("acc"),
+                "status": summary.get("eval_status"),
+                "metrics_path": summary.get("metrics_path"),
+            }
         manifests.append(
             {
                 "run_id": manifest.get("run_id", manifest_path.parent.name),
                 "status": manifest.get("status"),
-                "dataset_count": manifest.get("dataset_count"),
+                "dataset_count": (summary or {}).get("dataset_count") or manifest.get("dataset_count"),
+                "actual_evaluated_count": (summary or {}).get("actual_evaluated_count"),
+                "evaluation_mode": (summary or {}).get("evaluation_mode"),
+                "affected_topics": (summary or {}).get("affected_topics"),
                 "predictions": manifest.get("predictions"),
                 "traces_dir": manifest.get("traces_dir"),
                 "eval_dir": manifest.get("eval_dir"),
@@ -2717,6 +3960,9 @@ def compact_run_manifest_index(
             "run_id": run_id,
             "status": manifest.get("status"),
             "dataset_count": manifest.get("dataset_count"),
+            "actual_evaluated_count": manifest.get("actual_evaluated_count"),
+            "evaluation_mode": manifest.get("evaluation_mode"),
+            "affected_topics": manifest.get("affected_topics") or [],
             "official_eval_status": manifest.get("official_eval_status"),
             "seed": manifest.get("seed"),
             "acc": manifest.get("acc"),
@@ -2731,6 +3977,8 @@ def compact_run_manifest_index(
                 "status": quality.get("status"),
                 "prediction_rows": quality.get("prediction_rows"),
                 "expected_rows": quality.get("expected_rows"),
+                "logical_dataset_count": quality.get("logical_dataset_count"),
+                "actual_evaluated_count": quality.get("actual_evaluated_count"),
                 "empty_answer_count": quality.get("empty_answer_count"),
                 "incomplete_count": quality.get("incomplete_count"),
                 "complete": quality.get("complete"),
@@ -3106,6 +4354,79 @@ def load_proposal_set(path: Path) -> dict:
     return data
 
 
+ACCEPT_REVIEW_TEXT_FIELDS = (
+    "selection_thesis",
+    "causal_activation_path",
+    "expected_accepted_coverage",
+    "why_not_fallback_jitter",
+    "implementation_instruction",
+)
+
+ACCEPT_REVIEW_LIST_FIELDS = (
+    "attribution_do_not_repeat_check",
+    "pilot_falsification_requirements",
+    "score_caps_applied",
+    "implementation_red_lines",
+    "required_constraints",
+)
+
+SELECTED_RANKING_REVIEW_TEXT_FIELDS = (
+    "causal_path",
+    "expected_accepted_coverage",
+    "fallback_jitter_risk",
+    "attribution_relationship",
+    "correctness_source_assessment",
+    "pilot_falsifiability",
+)
+
+SELECTED_RANKING_REVIEW_LIST_FIELDS = (
+    "score_caps_applied",
+)
+
+
+def non_empty_text(value: object) -> bool:
+    return isinstance(value, str) and bool(value.strip())
+
+
+def non_empty_string_list(value: object) -> bool:
+    return isinstance(value, list) and any(isinstance(item, str) and item.strip() for item in value)
+
+
+def selected_ranking_item(decision: dict, proposal_id: str) -> dict | None:
+    for item in decision.get("ranking") or []:
+        if not isinstance(item, dict) or item.get("proposal_id") != proposal_id:
+            continue
+        return item
+    return None
+
+
+def verifier_accept_review_gaps(decision: dict) -> list[str]:
+    if decision.get("decision") != "accept_one":
+        return []
+    gaps = []
+    for field in ACCEPT_REVIEW_TEXT_FIELDS:
+        if not non_empty_text(decision.get(field)):
+            gaps.append(f"missing required verifier review text field {field!r}")
+    for field in ACCEPT_REVIEW_LIST_FIELDS:
+        if not non_empty_string_list(decision.get(field)):
+            gaps.append(f"missing required verifier review list field {field!r}")
+
+    selected_ids = decision_selected_proposal_ids(decision)
+    if len(selected_ids) != 1:
+        return gaps
+    item = selected_ranking_item(decision, selected_ids[0])
+    if item is None:
+        gaps.append("selected proposal has no ranking item")
+        return gaps
+    for field in SELECTED_RANKING_REVIEW_TEXT_FIELDS:
+        if not non_empty_text(item.get(field)):
+            gaps.append(f"selected ranking item missing review text field {field!r}")
+    for field in SELECTED_RANKING_REVIEW_LIST_FIELDS:
+        if not non_empty_string_list(item.get(field)):
+            gaps.append(f"selected ranking item missing review list field {field!r}")
+    return gaps
+
+
 def load_decision(path: Path, proposal_set: dict) -> dict:
     if not path.exists():
         raise FileNotFoundError(f"Verifier decision not found: {path}")
@@ -3117,6 +4438,14 @@ def load_decision(path: Path, proposal_set: dict) -> dict:
         "selected_proposal_id",
         "selected_proposal_ids",
         "decision",
+        "selection_thesis",
+        "causal_activation_path",
+        "expected_accepted_coverage",
+        "why_not_fallback_jitter",
+        "attribution_do_not_repeat_check",
+        "pilot_falsification_requirements",
+        "score_caps_applied",
+        "implementation_red_lines",
         "implementation_instruction",
         "required_constraints",
         "ranking",
@@ -3155,11 +4484,10 @@ def decision_selected_proposal_ids(decision: dict) -> list[str]:
 
 
 def selected_ranking_score(decision: dict, proposal_id: str) -> float | None:
-    for item in decision.get("ranking") or []:
-        if not isinstance(item, dict) or item.get("proposal_id") != proposal_id:
-            continue
-        return to_float(item.get("score"))
-    return None
+    item = selected_ranking_item(decision, proposal_id)
+    if item is None:
+        return None
+    return to_float(item.get("score"))
 
 
 def family_history_cooldown_families(family_history: dict | None) -> set[str]:
@@ -3200,6 +4528,8 @@ def apply_verifier_policy_guard(
         return decision
 
     reject_reasons = []
+    reject_reasons.extend(verifier_accept_review_gaps(decision))
+
     score = selected_ranking_score(decision, selected_id)
     if score is None:
         reject_reasons.append("selected proposal has no verifier ranking score")
@@ -3219,11 +4549,6 @@ def apply_verifier_policy_guard(
             f"selected proposal repeats cooled-down mechanism_group={group!r} without an independent cooldown override"
         )
 
-    if proposal_is_answer_surface(proposal):
-        reject_reasons.append(
-            "selected answer-surface/finalizer/postprocess proposal is out of scope for the current search policy"
-        )
-
     if not reject_reasons:
         return decision
 
@@ -3233,13 +4558,22 @@ def apply_verifier_policy_guard(
     guarded["selected_proposal_ids"] = []
     guarded["implementation_instruction"] = ""
     guarded["required_constraints"] = []
+    for field in ACCEPT_REVIEW_TEXT_FIELDS:
+        guarded[field] = ""
+    for field in ACCEPT_REVIEW_LIST_FIELDS:
+        guarded[field] = []
     existing = str(guarded.get("reject_reason") or "").strip()
     guard_reason = "controller_policy_guard: " + "; ".join(reject_reasons)
     guarded["reject_reason"] = f"{existing}; {guard_reason}" if existing else guard_reason
     return guarded
 
 
-def validate_candidate_change_manifest(candidate_dir: Path, selected_proposal_id: str | None) -> dict:
+def validate_candidate_change_manifest(
+    candidate_dir: Path,
+    selected_proposal_id: str | None,
+    *,
+    require_pilot_plan: bool = False,
+) -> dict:
     path = candidate_dir / "change_manifest.json"
     result = {
         "path": str(path),
@@ -3267,8 +4601,137 @@ def validate_candidate_change_manifest(candidate_dir: Path, selected_proposal_id
     files_changed = data.get("files_changed")
     if not isinstance(files_changed, list) or not files_changed:
         result["errors"].append("files_changed_missing_or_empty")
+    if require_pilot_plan:
+        pilot_plan = data.get("pilot_plan")
+        if not isinstance(pilot_plan, dict):
+            result["errors"].append("missing_or_invalid_pilot_plan")
+        else:
+            if pilot_plan.get("enabled") is False:
+                result["errors"].append("pilot_plan_disabled_while_gate_enabled")
+            buckets = pilot_plan.get("buckets")
+            if not isinstance(buckets, list) or not buckets:
+                result["errors"].append("pilot_plan_buckets_missing_or_empty")
+            elif not all(isinstance(bucket, dict) for bucket in buckets):
+                result["errors"].append("pilot_plan_bucket_not_object")
+            else:
+                for index, bucket in enumerate(buckets, start=1):
+                    name = safe_file_label(bucket.get("name") or f"bucket_{index}")
+                    try:
+                        count = int(bucket.get("count", 0) or 0)
+                    except (TypeError, ValueError):
+                        count = 0
+                    if count <= 0:
+                        result["errors"].append(f"pilot_plan_bucket_nonpositive_count:{name}")
+                    criteria = bucket.get("criteria")
+                    if not isinstance(criteria, dict) or not criteria:
+                        result["errors"].append(f"pilot_plan_bucket_missing_criteria:{name}")
     result["valid"] = not result["errors"]
     return result
+
+
+def validate_candidate_pilot_plan_selection(
+    *,
+    repo_root: Path,
+    args: argparse.Namespace,
+    config: dict,
+    state_path: Path,
+    runs_dir: Path,
+    candidate_dir: Path,
+) -> dict:
+    policy = pilot_gate_policy(config)
+    result = {
+        "schema_version": "pilot_plan_selection_validation.v1",
+        "enabled": policy["enabled"],
+        "valid": True,
+        "errors": [],
+        "warnings": [],
+    }
+    if not policy["enabled"]:
+        result["warnings"].append("pilot_gate_disabled")
+        return result
+
+    try:
+        dataset_path = resolve_repo_path(repo_root, args.dataset_path or config["dataset_path"])
+        train_records = load_dataset_records(dataset_path, args.limit)
+        scope = evaluation_scope_from_manifest(
+            candidate_dir=candidate_dir,
+            train_records=train_records,
+            policy=targeted_train_policy(config),
+        )
+        result["scope"] = scope
+        if not scope["valid"]:
+            result["errors"].append("invalid_evaluation_scope_for_pilot_plan")
+            result["errors"].extend(scope.get("errors") or [])
+            result["valid"] = False
+            return result
+
+        baseline_cache = ensure_best_train_cache(
+            repo_root=repo_root,
+            config=config,
+            state_path=state_path,
+            runs_dir=runs_dir,
+            dataset_path=dataset_path,
+            dataset_records=train_records,
+        )
+        baseline_rows = load_best_cache_rows(repo_root, baseline_cache)
+        baseline_routes = load_trace_route_map(repo_root, runs_dir, baseline_cache.get("run_id"))
+        selection = build_pilot_selection(
+            train_records=train_records,
+            baseline_rows=baseline_rows,
+            baseline_routes=baseline_routes,
+            scope=scope,
+            change_manifest=candidate_change_manifest(candidate_dir),
+            policy=policy,
+        )
+        result["selection"] = selection
+        result["warnings"].extend(selection.get("warnings") or [])
+        if not selection.get("enabled"):
+            result["errors"].append("pilot_selection_disabled")
+        if not selection.get("valid"):
+            result["errors"].extend(
+                f"pilot_selection:{error}"
+                for error in selection.get("errors") or []
+            )
+    except Exception as exc:
+        result["errors"].append(f"pilot_plan_selection_validation_exception:{exc}")
+
+    result["valid"] = not result["errors"]
+    return result
+
+
+def validate_candidate_change_manifest_for_controller(
+    *,
+    repo_root: Path,
+    args: argparse.Namespace,
+    config: dict,
+    state_path: Path,
+    runs_dir: Path,
+    candidate_dir: Path,
+    selected_proposal_id: str | None,
+    require_pilot_plan: bool,
+) -> dict:
+    validation = validate_candidate_change_manifest(
+        candidate_dir,
+        selected_proposal_id,
+        require_pilot_plan=require_pilot_plan,
+    )
+    if require_pilot_plan and validation["valid"]:
+        pilot_selection_validation = validate_candidate_pilot_plan_selection(
+            repo_root=repo_root,
+            args=args,
+            config=config,
+            state_path=state_path,
+            runs_dir=runs_dir,
+            candidate_dir=candidate_dir,
+        )
+        validation["pilot_plan_selection_validation"] = pilot_selection_validation
+        if not pilot_selection_validation["valid"]:
+            validation["errors"].append("pilot_plan_selection_invalid")
+            validation["errors"].extend(
+                pilot_selection_validation.get("errors") or []
+            )
+            validation["valid"] = False
+    return validation
 
 
 SENSITIVE_DECISION_PATH_MARKERS = (
@@ -3467,6 +4930,14 @@ def decision_summary(decision: dict, proposal_set: dict) -> dict:
         "selected_mechanism_group": proposal_mechanism_group(selected) if selected else None,
         "selected_is_answer_surface": proposal_is_answer_surface(selected) if selected else None,
         "selected_correctness_source_type": proposal_correctness_source_type(selected) if selected else None,
+        "selection_thesis": decision.get("selection_thesis"),
+        "causal_activation_path": decision.get("causal_activation_path"),
+        "expected_accepted_coverage": decision.get("expected_accepted_coverage"),
+        "why_not_fallback_jitter": decision.get("why_not_fallback_jitter"),
+        "attribution_do_not_repeat_check": decision.get("attribution_do_not_repeat_check") or [],
+        "pilot_falsification_requirements": decision.get("pilot_falsification_requirements") or [],
+        "score_caps_applied": decision.get("score_caps_applied") or [],
+        "implementation_red_lines": decision.get("implementation_red_lines") or [],
         "implementation_instruction": decision.get("implementation_instruction"),
         "reject_reason": decision.get("reject_reason"),
     }
@@ -3489,6 +4960,34 @@ def write_decision_markdown(decision: dict, proposal_set: dict, path: Path) -> N
         f"- Selected correctness source type: `{proposal_correctness_source_type(selected) if selected else ''}`",
         f"- Accepted from attempt: `{decision.get('accepted_from_attempt') or ''}`",
         "",
+        "Selection thesis:",
+        "",
+        decision.get("selection_thesis") or "",
+        "",
+        "Causal activation path:",
+        "",
+        decision.get("causal_activation_path") or "",
+        "",
+        "Expected accepted coverage:",
+        "",
+        decision.get("expected_accepted_coverage") or "",
+        "",
+        "Why not fallback or jitter:",
+        "",
+        decision.get("why_not_fallback_jitter") or "",
+        "",
+        "Attribution / do-not-repeat check:",
+        markdown_bullets(normalize_string_values(decision.get("attribution_do_not_repeat_check"))),
+        "",
+        "Pilot falsification requirements:",
+        markdown_bullets(normalize_string_values(decision.get("pilot_falsification_requirements"))),
+        "",
+        "Score caps applied:",
+        markdown_bullets(normalize_string_values(decision.get("score_caps_applied"))),
+        "",
+        "Implementation red lines:",
+        markdown_bullets(normalize_string_values(decision.get("implementation_red_lines"))),
+        "",
         "Implementation instruction:",
         "",
         decision.get("implementation_instruction") or "",
@@ -3507,7 +5006,35 @@ def write_decision_markdown(decision: dict, proposal_set: dict, path: Path) -> N
                 f"## {item.get('proposal_id')}",
                 "",
                 f"- Score: `{item.get('score')}`",
+                f"- Mechanism group: {item.get('mechanism_group') or ''}",
                 f"- Main risk: {item.get('main_risk')}",
+                "",
+                "Causal path:",
+                "",
+                item.get("causal_path") or "",
+                "",
+                "Expected accepted coverage:",
+                "",
+                item.get("expected_accepted_coverage") or "",
+                "",
+                "Fallback / jitter risk:",
+                "",
+                item.get("fallback_jitter_risk") or "",
+                "",
+                "Attribution relationship:",
+                "",
+                item.get("attribution_relationship") or "",
+                "",
+                "Correctness source assessment:",
+                "",
+                item.get("correctness_source_assessment") or "",
+                "",
+                "Pilot falsifiability:",
+                "",
+                item.get("pilot_falsifiability") or "",
+                "",
+                "Score caps applied:",
+                markdown_bullets(normalize_string_values(item.get("score_caps_applied"))),
                 "",
                 "Reason:",
                 "",
@@ -3842,6 +5369,696 @@ def evaluate_candidate_portfolio_parallel(
             results.append(future.result())
 
     results.sort(key=lambda item: item.get("allocated_run_number") or 0)
+    sync_main_state_after_parallel_evals(
+        main_state_path,
+        runs_dir,
+        [item.get("summary") for item in results],
+    )
+    return results
+
+
+def evaluate_single_candidate_with_pilot(
+    *,
+    repo_root: Path,
+    args: argparse.Namespace,
+    config: dict,
+    main_state_path_arg: str,
+    main_state_path: Path,
+    runs_dir: Path,
+    loop_dir: Path,
+    loop_logs: Path,
+    candidate: dict,
+    round_label: str,
+    scope: dict,
+    base_item: dict,
+    train_records: list[dict],
+    dataset_path: Path,
+) -> dict | None:
+    pilot_policy = pilot_gate_policy(config)
+    if not pilot_policy["enabled"]:
+        return None
+
+    candidate_dir = resolve_repo_path(repo_root, candidate["candidate_dir"])
+    change_manifest = candidate_change_manifest(candidate_dir)
+    try:
+        baseline_cache = ensure_best_train_cache(
+            repo_root=repo_root,
+            config=config,
+            state_path=main_state_path,
+            runs_dir=runs_dir,
+            dataset_path=dataset_path,
+            dataset_records=train_records,
+        )
+        baseline_rows = load_best_cache_rows(repo_root, baseline_cache)
+        baseline_routes = load_trace_route_map(repo_root, runs_dir, baseline_cache.get("run_id"))
+        pilot_selection = build_pilot_selection(
+            train_records=train_records,
+            baseline_rows=baseline_rows,
+            baseline_routes=baseline_routes,
+            scope=scope,
+            change_manifest=change_manifest,
+            policy=pilot_policy,
+        )
+    except Exception as exc:
+        return {
+            **base_item,
+            "pilot_gate": {
+                "status": "failed",
+                "reason": "pilot_setup_exception",
+                "error": str(exc),
+            },
+            "after": {
+                "run_once": {"skipped": True, "return_code": 1, "reason": "pilot_setup_exception"},
+                "eval_once": None,
+                "summary": None,
+            },
+            "summary": None,
+        }
+
+    if not pilot_selection["valid"]:
+        return {
+            **base_item,
+            "pilot_gate": {
+                "status": "failed",
+                "reason": "invalid_pilot_selection",
+                "selection": pilot_selection,
+            },
+            "after": {
+                "run_once": {"skipped": True, "return_code": 1, "reason": "invalid_pilot_selection"},
+                "eval_once": None,
+                "summary": None,
+            },
+            "summary": None,
+        }
+    if not pilot_selection["enabled"]:
+        return None
+
+    pilot_dataset = write_selected_train_dataset(
+        repo_root=repo_root,
+        loop_dir=loop_dir,
+        round_label=round_label,
+        records=train_records,
+        selected_indices=pilot_selection["selected_indices"],
+        suffix="pilot_train",
+    )
+    if pilot_dataset["count"] <= 0:
+        return {
+            **base_item,
+            "pilot_gate": {
+                "status": "failed",
+                "reason": "pilot_dataset_empty",
+                "selection": pilot_selection,
+                "pilot_dataset": pilot_dataset,
+            },
+            "after": {
+                "run_once": {"skipped": True, "return_code": 1, "reason": "pilot_dataset_empty"},
+                "eval_once": None,
+                "summary": None,
+            },
+            "summary": None,
+        }
+
+    pilot_args = args_with_dataset_path(args, repo_root, resolve_repo_path(repo_root, pilot_dataset["path"]))
+    pilot_result, pilot_summary = evaluate_candidate_code(
+        repo_root=repo_root,
+        args=pilot_args,
+        config=config,
+        state_path_arg=main_state_path_arg,
+        state_path=main_state_path,
+        runs_dir=runs_dir,
+        loop_logs=loop_logs,
+        label=f"{round_label}_pilot_train",
+        candidate_dir=candidate_dir,
+        promote_improvements=False,
+    )
+    pilot_failed = pilot_result["run_once"]["return_code"] != 0 or (
+        pilot_result.get("eval_once") is not None and pilot_result["eval_once"]["return_code"] != 0
+    )
+    if pilot_failed or not pilot_result.get("run_id"):
+        return {
+            **base_item,
+            "pilot_gate": {
+                "status": "failed",
+                "reason": "pilot_eval_failed",
+                "selection": pilot_selection,
+                "pilot_dataset": pilot_dataset,
+                "pilot_result": pilot_result,
+            },
+            "after": pilot_result,
+            "summary": None,
+        }
+
+    try:
+        pilot_rows = load_run_final_results(repo_root, runs_dir, pilot_result["run_id"])
+        pilot_decision = pilot_gate_decision(
+            pilot_indices=pilot_dataset["indices"],
+            baseline_rows=baseline_rows,
+            candidate_rows=pilot_rows,
+            policy=pilot_policy,
+        )
+    except Exception as exc:
+        return {
+            **base_item,
+            "pilot_gate": {
+                "status": "failed",
+                "reason": "pilot_decision_exception",
+                "error": str(exc),
+                "selection": pilot_selection,
+                "pilot_dataset": pilot_dataset,
+                "pilot_result": pilot_result,
+            },
+            "after": pilot_result,
+            "summary": None,
+        }
+
+    pilot_gate_record = {
+        "schema_version": "pilot_gate.v1",
+        "status": "passed" if pilot_decision["accepted"] else "rejected",
+        "selection": pilot_selection,
+        "pilot_dataset": pilot_dataset,
+        "pilot_run_id": pilot_result["run_id"],
+        "pilot_summary": pilot_summary,
+        "decision": pilot_decision,
+    }
+    write_pilot_gate_record(runs_dir, pilot_result["run_id"], pilot_gate_record)
+    if not pilot_decision["accepted"]:
+        composite_rows, diagnostics = build_index_composite_train_result(
+            train_records=train_records,
+            baseline_rows=baseline_rows,
+            candidate_rows=pilot_rows,
+        )
+        pilot_target_dataset_manifest = {
+            "path": pilot_dataset.get("path"),
+            "count": pilot_dataset["count"],
+            "dataset_hash": pilot_dataset.get("dataset_hash"),
+            "indices": pilot_dataset["indices"],
+            "segments": {
+                "pilot": pilot_dataset,
+                "baseline_reused": {
+                    "source": "accepted_best",
+                    "run_id": baseline_cache.get("run_id"),
+                    "count": max(0, len(train_records) - pilot_dataset["count"]),
+                },
+            },
+        }
+        if not diagnostics["complete"]:
+            pilot_gate_record["status"] = "failed_after_pilot"
+            pilot_gate_record["reason"] = "pilot_rejected_composite_incomplete"
+            pilot_gate_record["diagnostics"] = diagnostics
+            write_pilot_gate_record(runs_dir, pilot_result["run_id"], pilot_gate_record)
+            pilot_result["pilot_gate"] = pilot_gate_record
+            return {
+                **base_item,
+                "pilot_gate": pilot_gate_record,
+                "after": pilot_result,
+                "summary": None,
+            }
+        composite_summary = materialize_composite_train_result(
+            repo_root=repo_root,
+            runs_dir=runs_dir,
+            run_id=pilot_result["run_id"],
+            train_records=train_records,
+            target_dataset_manifest=pilot_target_dataset_manifest,
+            scope=scope,
+            baseline_cache=baseline_cache,
+            candidate_rows=pilot_rows,
+            composite_rows=composite_rows,
+            diagnostics=diagnostics,
+            evaluation_mode="pilot_rejected_composite",
+        )
+        pilot_gate_record["composite_summary"] = composite_summary
+        pilot_gate_record["diagnostics"] = diagnostics
+        write_pilot_gate_record(runs_dir, pilot_result["run_id"], pilot_gate_record)
+        pilot_result["pilot_gate"] = pilot_gate_record
+        pilot_result["pilot_summary"] = pilot_summary
+        pilot_result["targeted_train"] = {
+            "status": "completed",
+            "reason": "pilot_rejected_composite_created",
+            "pilot_gate": pilot_gate_record,
+            "baseline_cache": {
+                key: baseline_cache.get(key)
+                for key in ("run_id", "source", "dataset_count", "results_path", "seed", "acc")
+            },
+            "composite_summary": composite_summary,
+            "diagnostics": diagnostics,
+        }
+        pilot_result["summary"] = composite_summary
+        return {
+            **base_item,
+            "pilot_gate": pilot_gate_record,
+            "after": pilot_result,
+            "summary": composite_summary,
+        }
+
+    full_indices = [
+        dataset_index(item, row_number)
+        for row_number, item in enumerate(train_records, start=1)
+    ]
+    pilot_key_set = {index_key(index) for index in pilot_dataset["indices"]}
+    if scope.get("mode") == "full_train":
+        target_indices = full_indices
+    else:
+        affected_topics = set(scope.get("affected_topics") or [])
+        target_indices = [
+            dataset_index(item, row_number)
+            for row_number, item in enumerate(train_records, start=1)
+            if str(item.get("topic") or "").strip() in affected_topics
+        ]
+    complement_indices = [index for index in target_indices if index_key(index) not in pilot_key_set]
+    complement_result = None
+    complement_summary = None
+    complement_rows: list[dict] = []
+    complement_dataset = {
+        "path": None,
+        "count": 0,
+        "dataset_hash": None,
+        "indices": [],
+    }
+    if complement_indices:
+        complement_dataset = write_selected_train_dataset(
+            repo_root=repo_root,
+            loop_dir=loop_dir,
+            round_label=round_label,
+            records=train_records,
+            selected_indices=complement_indices,
+            suffix="pilot_complement_train",
+        )
+        complement_args = args_with_dataset_path(
+            args,
+            repo_root,
+            resolve_repo_path(repo_root, complement_dataset["path"]),
+        )
+        complement_result, complement_summary = evaluate_candidate_code(
+            repo_root=repo_root,
+            args=complement_args,
+            config=config,
+            state_path_arg=main_state_path_arg,
+            state_path=main_state_path,
+            runs_dir=runs_dir,
+            loop_logs=loop_logs,
+            label=f"{round_label}_pilot_complement_train",
+            candidate_dir=candidate_dir,
+            promote_improvements=False,
+        )
+        complement_failed = complement_result["run_once"]["return_code"] != 0 or (
+            complement_result.get("eval_once") is not None and complement_result["eval_once"]["return_code"] != 0
+        )
+        if complement_failed or not complement_result.get("run_id"):
+            pilot_gate_record["status"] = "failed_after_pilot"
+            pilot_gate_record["reason"] = "complement_eval_failed"
+            pilot_gate_record["complement_dataset"] = complement_dataset
+            pilot_gate_record["complement_result"] = complement_result
+            write_pilot_gate_record(runs_dir, pilot_result["run_id"], pilot_gate_record)
+            write_pilot_gate_record(runs_dir, complement_result.get("run_id"), pilot_gate_record)
+            return {
+                **base_item,
+                "pilot_gate": pilot_gate_record,
+                "after": complement_result,
+                "summary": None,
+            }
+        complement_rows = load_run_final_results(repo_root, runs_dir, complement_result["run_id"])
+
+    candidate_rows = pilot_rows + complement_rows
+    composite_rows, diagnostics = build_index_composite_train_result(
+        train_records=train_records,
+        baseline_rows=baseline_rows,
+        candidate_rows=candidate_rows,
+    )
+    target_run_id = (complement_result or pilot_result)["run_id"]
+    target_result = complement_result or pilot_result
+    target_summary = complement_summary if complement_result else pilot_summary
+    target_dataset_manifest = {
+        "path": None,
+        "count": pilot_dataset["count"] + complement_dataset["count"],
+        "dataset_hash": None,
+        "indices": pilot_dataset["indices"] + complement_dataset["indices"],
+        "segments": {
+            "pilot": pilot_dataset,
+            "complement": complement_dataset,
+        },
+    }
+    if not diagnostics["complete"]:
+        pilot_gate_record["status"] = "failed_after_pilot"
+        pilot_gate_record["reason"] = "staged_composite_incomplete"
+        pilot_gate_record["diagnostics"] = diagnostics
+        write_pilot_gate_record(runs_dir, pilot_result["run_id"], pilot_gate_record)
+        write_pilot_gate_record(runs_dir, target_run_id, pilot_gate_record)
+        target_result["pilot_gate"] = pilot_gate_record
+        return {
+            **base_item,
+            "pilot_gate": pilot_gate_record,
+            "after": target_result,
+            "summary": None,
+        }
+    composite = materialize_composite_train_result(
+        repo_root=repo_root,
+        runs_dir=runs_dir,
+        run_id=target_run_id,
+        train_records=train_records,
+        target_dataset_manifest=target_dataset_manifest,
+        scope=scope,
+        baseline_cache=baseline_cache,
+        candidate_rows=candidate_rows,
+        composite_rows=composite_rows,
+        diagnostics=diagnostics,
+        evaluation_mode="pilot_staged_composite",
+    )
+    composite_summary = run_summary(repo_root, runs_dir, target_run_id)
+    pilot_gate_record["status"] = "passed"
+    pilot_gate_record["complement_dataset"] = complement_dataset
+    pilot_gate_record["complement_run_id"] = (complement_result or {}).get("run_id")
+    pilot_gate_record["composite_summary"] = composite_summary
+    write_pilot_gate_record(runs_dir, pilot_result["run_id"], pilot_gate_record)
+    write_pilot_gate_record(runs_dir, target_run_id, pilot_gate_record)
+    target_result["pilot_gate"] = pilot_gate_record
+    target_result["pilot_result"] = pilot_result
+    target_result["pilot_summary"] = pilot_summary
+    target_result["complement_result"] = complement_result
+    target_result["complement_summary"] = complement_summary
+    target_result["target_summary"] = target_summary
+    target_result["targeted_train"] = {
+        "status": "completed",
+        "reason": "pilot_staged_composite_created",
+        "pilot_gate": pilot_gate_record,
+        "baseline_cache": {
+            key: baseline_cache.get(key)
+            for key in ("run_id", "source", "dataset_count", "results_path", "seed", "acc")
+        },
+        "composite_summary": composite_summary,
+        "diagnostics": diagnostics,
+        "composite": composite,
+    }
+    target_result["summary"] = composite_summary
+    return {
+        **base_item,
+        "pilot_gate": pilot_gate_record,
+        "targeted_train_evaluation": {
+            **base_item.get("targeted_train_evaluation", {}),
+            "pilot_gate": pilot_gate_record,
+            "staged": True,
+            "target_summary": target_summary,
+            "composite_summary": composite_summary,
+            "diagnostics": diagnostics,
+        },
+        "after": target_result,
+        "summary": composite_summary,
+    }
+
+
+def evaluate_single_candidate_targeted(
+    *,
+    repo_root: Path,
+    args: argparse.Namespace,
+    config: dict,
+    main_state_path_arg: str,
+    main_state_path: Path,
+    runs_dir: Path,
+    loop_dir: Path,
+    loop_logs: Path,
+    candidate: dict,
+    round_label: str,
+    policy: dict,
+) -> dict:
+    candidate_dir = resolve_repo_path(repo_root, candidate["candidate_dir"])
+    dataset_path = resolve_repo_path(repo_root, args.dataset_path or config["dataset_path"])
+    train_records = load_dataset_records(dataset_path, args.limit)
+    scope = evaluation_scope_from_manifest(
+        candidate_dir=candidate_dir,
+        train_records=train_records,
+        policy=policy,
+    )
+    base_item = {
+        **candidate,
+        "targeted_train_evaluation": {
+            "policy": policy,
+            "scope": scope,
+        },
+    }
+    if not scope["valid"]:
+        if policy.get("missing_scope_policy") == "full_train":
+            scope = {
+                **scope,
+                "valid": True,
+                "mode": "full_train",
+                "affected_topics": ["ALL"],
+                "warnings": scope.get("warnings", []) + ["invalid_scope_fell_back_to_full_train"],
+            }
+        else:
+            return {
+                **base_item,
+                "after": {
+                    "run_once": {
+                        "skipped": True,
+                        "return_code": 1,
+                        "reason": "invalid_evaluation_scope",
+                    },
+                    "eval_once": None,
+                    "summary": None,
+                },
+                "summary": None,
+            }
+
+    pilot_result = evaluate_single_candidate_with_pilot(
+        repo_root=repo_root,
+        args=args,
+        config=config,
+        main_state_path_arg=main_state_path_arg,
+        main_state_path=main_state_path,
+        runs_dir=runs_dir,
+        loop_dir=loop_dir,
+        loop_logs=loop_logs,
+        candidate=candidate,
+        round_label=round_label,
+        scope=scope,
+        base_item=base_item,
+        train_records=train_records,
+        dataset_path=dataset_path,
+    )
+    if pilot_result is not None:
+        return pilot_result
+
+    if scope["mode"] == "full_train":
+        result, summary = evaluate_candidate_code(
+            repo_root=repo_root,
+            args=args,
+            config=config,
+            state_path_arg=main_state_path_arg,
+            state_path=main_state_path,
+            runs_dir=runs_dir,
+            loop_logs=loop_logs,
+            label=f"{round_label}_full_train",
+            candidate_dir=candidate_dir,
+            promote_improvements=False,
+        )
+        return {
+            **base_item,
+            "targeted_train_evaluation": {
+                "policy": policy,
+                "scope": scope,
+                "mode": "full_train",
+            },
+            "after": result,
+            "summary": summary,
+        }
+
+    target_dataset_manifest = write_target_topic_dataset(
+        repo_root=repo_root,
+        loop_dir=loop_dir,
+        round_label=round_label,
+        records=train_records,
+        affected_topics=scope["affected_topics"],
+    )
+    if target_dataset_manifest["count"] <= 0:
+        return {
+            **base_item,
+            "targeted_train_evaluation": {
+                "policy": policy,
+                "scope": scope,
+                "target_dataset": target_dataset_manifest,
+            },
+            "after": {
+                "run_once": {
+                    "skipped": True,
+                    "return_code": 1,
+                    "reason": "target_dataset_empty",
+                },
+                "eval_once": None,
+                "summary": None,
+            },
+            "summary": None,
+        }
+
+    scoped_args = args_with_dataset_path(
+        args,
+        repo_root,
+        resolve_repo_path(repo_root, target_dataset_manifest["path"]),
+    )
+    result, target_summary = evaluate_candidate_code(
+        repo_root=repo_root,
+        args=scoped_args,
+        config=config,
+        state_path_arg=main_state_path_arg,
+        state_path=main_state_path,
+        runs_dir=runs_dir,
+        loop_logs=loop_logs,
+        label=f"{round_label}_target_train",
+        candidate_dir=candidate_dir,
+        promote_improvements=False,
+    )
+    run_id = result.get("run_id")
+    run_failed = result["run_once"]["return_code"] != 0 or (
+        result.get("eval_once") is not None and result["eval_once"]["return_code"] != 0
+    )
+    evaluation_record = {
+        "policy": policy,
+        "scope": scope,
+        "target_dataset": target_dataset_manifest,
+        "target_summary": target_summary,
+    }
+    if run_failed or not run_id:
+        result["targeted_train"] = evaluation_record
+        return {
+            **base_item,
+            "targeted_train_evaluation": evaluation_record,
+            "after": result,
+            "summary": target_summary,
+        }
+
+    try:
+        baseline_cache = ensure_best_train_cache(
+            repo_root=repo_root,
+            config=config,
+            state_path=main_state_path,
+            runs_dir=runs_dir,
+            dataset_path=dataset_path,
+            dataset_records=train_records,
+        )
+        baseline_rows = load_best_cache_rows(repo_root, baseline_cache)
+        candidate_rows = load_run_final_results(repo_root, runs_dir, run_id)
+        composite_rows, diagnostics = build_composite_train_result(
+            train_records=train_records,
+            baseline_rows=baseline_rows,
+            candidate_rows=candidate_rows,
+            affected_topics=scope["affected_topics"],
+        )
+        if not diagnostics["complete"]:
+            evaluation_record.update(
+                {
+                    "status": "failed",
+                    "reason": "composite_result_incomplete",
+                    "baseline_cache": baseline_cache,
+                    "diagnostics": diagnostics,
+                }
+            )
+            result["targeted_train"] = evaluation_record
+            result["summary"] = None
+            return {
+                **base_item,
+                "targeted_train_evaluation": evaluation_record,
+                "after": result,
+                "summary": None,
+            }
+        composite = materialize_composite_train_result(
+            repo_root=repo_root,
+            runs_dir=runs_dir,
+            run_id=run_id,
+            train_records=train_records,
+            target_dataset_manifest=target_dataset_manifest,
+            scope=scope,
+            baseline_cache=baseline_cache,
+            candidate_rows=candidate_rows,
+            composite_rows=composite_rows,
+            diagnostics=diagnostics,
+        )
+        composite_summary = run_summary(repo_root, runs_dir, run_id)
+        evaluation_record.update(
+            {
+                "status": "completed",
+                "reason": "topic_targeted_composite_created",
+                "baseline_cache": {
+                    key: baseline_cache.get(key)
+                    for key in ("run_id", "source", "dataset_count", "results_path", "seed", "acc")
+                },
+                "composite_summary": composite_summary,
+                "composite_summary_path": (
+                    (load_json(runs_dir / run_id / "manifest.json").get("targeted_train") or {}).get("composite_summary_path")
+                ),
+                "diagnostics": diagnostics,
+            }
+        )
+        result["target_summary"] = target_summary
+        result["targeted_train"] = evaluation_record
+        result["summary"] = composite_summary
+        return {
+            **base_item,
+            "targeted_train_evaluation": evaluation_record,
+            "after": result,
+            "summary": composite_summary,
+        }
+    except Exception as exc:
+        evaluation_record.update(
+            {
+                "status": "failed",
+                "reason": "targeted_composite_exception",
+                "error": str(exc),
+            }
+        )
+        result["targeted_train"] = evaluation_record
+        result["summary"] = None
+        return {
+            **base_item,
+            "targeted_train_evaluation": evaluation_record,
+            "after": result,
+            "summary": None,
+        }
+
+
+def evaluate_candidate_portfolio_targeted(
+    *,
+    repo_root: Path,
+    args: argparse.Namespace,
+    config: dict,
+    main_state_path_arg: str,
+    main_state_path: Path,
+    runs_dir: Path,
+    loop_dir: Path,
+    loop_logs: Path,
+    candidates: list[dict],
+) -> list[dict]:
+    if not candidates:
+        return []
+    policy = targeted_train_policy(config)
+    if not policy["enabled"]:
+        return evaluate_candidate_portfolio_parallel(
+            repo_root=repo_root,
+            args=args,
+            config=config,
+            main_state_path_arg=main_state_path_arg,
+            main_state_path=main_state_path,
+            runs_dir=runs_dir,
+            loop_dir=loop_dir,
+            loop_logs=loop_logs,
+            candidates=candidates,
+            max_workers=effective_verified_portfolio_size(args),
+        )
+    results = []
+    for index, candidate in enumerate(candidates, start=1):
+        label = candidate.get("label") or f"candidate_{index:03d}"
+        results.append(
+            evaluate_single_candidate_targeted(
+                repo_root=repo_root,
+                args=args,
+                config=config,
+                main_state_path_arg=main_state_path_arg,
+                main_state_path=main_state_path,
+                runs_dir=runs_dir,
+                loop_dir=loop_dir,
+                loop_logs=loop_logs,
+                candidate=candidate,
+                round_label=label,
+                policy=policy,
+            )
+        )
     sync_main_state_after_parallel_evals(
         main_state_path,
         runs_dir,
@@ -4707,6 +6924,14 @@ def promote_generalized_candidate(
         "updated_at": utc_now(),
         "selection": "train_metric_gate_with_validation_monitor",
     }
+    cache_record = update_best_train_cache_from_run(
+        repo_root=repo_root,
+        config=config,
+        state=state,
+        runs_dir=runs_dir,
+        run_id=run_id,
+        train_summary=train_summary,
+    )
     state["generalization_best"] = state_generalization_best_record(
         run_id=run_id,
         code_hash=hash_directory(best_dir),
@@ -4714,6 +6939,11 @@ def promote_generalized_candidate(
         validation_summary=validation_result.get("summary") or {},
         acceptance_score=acceptance_score,
     )
+    if cache_record is not None:
+        state["generalization_best"]["train_cache"] = {
+            key: cache_record.get(key)
+            for key in ("source", "dataset_count", "results_path", "summary_path", "seed", "acc")
+        }
     write_json(state_path, state)
     return promotion
 
@@ -5505,12 +7735,15 @@ def run_verified_codex_flow(
     rendered_implement_prompt.write_text(implement_prompt, encoding="utf-8")
 
     implementation_stage = None
+    change_manifest_validation = None
+    current_implement_prompt = implement_prompt
+    require_pilot_plan = pilot_gate_policy(config)["enabled"]
     for attempt in range(1, args.codex_stage_attempts + 1):
         implementation_stage = run_codex_prompt(
             repo_root=repo_root,
             sessions_dir=sessions_dir,
             role=f"proposer_implement_{selected_id.lower()}_a{attempt:02d}",
-            prompt=implement_prompt,
+            prompt=current_implement_prompt,
             candidate_dir=implementation_candidate_dir,
             model=codex_model_from_args(args, config),
             sandbox=args.codex_sandbox or config.get("codex_sandbox", "workspace-write"),
@@ -5520,7 +7753,36 @@ def run_verified_codex_flow(
         implementation_stage["selected_proposal_id"] = selected_id
         gate_record["proposer_implement_attempts"].append(implementation_stage)
         gate_record["proposer_implement"] = implementation_stage
+
         if implementation_stage["return_code"] == 0:
+            change_manifest_validation = validate_candidate_change_manifest_for_controller(
+                repo_root=repo_root,
+                args=args,
+                config=config,
+                state_path=state_path,
+                runs_dir=runs_dir,
+                candidate_dir=implementation_candidate_dir,
+                selected_proposal_id=selected_id,
+                require_pilot_plan=require_pilot_plan,
+            )
+            change_manifest_validation["path"] = display_path(
+                implementation_candidate_dir / "change_manifest.json",
+                repo_root,
+            )
+            implementation_stage["change_manifest_validation"] = change_manifest_validation
+            if change_manifest_validation["valid"]:
+                break
+            if attempt < args.codex_stage_attempts:
+                current_implement_prompt = (
+                    implement_prompt.rstrip()
+                    + "\n\nController validation failed after your implementation attempt. "
+                    "Resume and fix only the candidate-local files needed to satisfy these errors. "
+                    "Do not broaden the implementation scope.\n\n"
+                    + json.dumps(change_manifest_validation, ensure_ascii=False, indent=2)
+                    + "\n"
+                )
+                persist_gate()
+                continue
             break
         if implementation_stage["changed_candidate"]:
             break
@@ -5541,14 +7803,21 @@ def run_verified_codex_flow(
         persist_gate()
         return finish_gate(implementation_stage.get("return_code") or 1)
 
-    change_manifest_validation = validate_candidate_change_manifest(
-        implementation_candidate_dir,
-        selected_id,
-    )
-    change_manifest_validation["path"] = display_path(
-        implementation_candidate_dir / "change_manifest.json",
-        repo_root,
-    )
+    if change_manifest_validation is None:
+        change_manifest_validation = validate_candidate_change_manifest_for_controller(
+            repo_root=repo_root,
+            args=args,
+            config=config,
+            state_path=state_path,
+            runs_dir=runs_dir,
+            candidate_dir=implementation_candidate_dir,
+            selected_proposal_id=selected_id,
+            require_pilot_plan=require_pilot_plan,
+        )
+        change_manifest_validation["path"] = display_path(
+            implementation_candidate_dir / "change_manifest.json",
+            repo_root,
+        )
     record = {
         "selected_proposal_id": selected_id,
         "candidate_dir": display_path(implementation_candidate_dir, repo_root),
@@ -5791,6 +8060,7 @@ def main() -> int:
         ),
         "eval_once_command_template": build_eval_once_command(repo_root, args, args.state, "<run_id>"),
         "use_verifier": args.use_verifier,
+        "targeted_train_evaluation": targeted_train_policy(config),
         "generalization_gate": generalization_policy,
         "attribution": {
             "enabled": attribution_enabled(args, config),
@@ -5864,6 +8134,7 @@ def main() -> int:
                 ),
             },
             "generalization_gate": generalization_policy,
+            "targeted_train_evaluation": targeted_train_policy(config),
             "prompt_file": args.prompt_file or config.get("codex_prompt_file"),
             "context_prompt_file": args.context_prompt_file
             if args.use_verifier
@@ -6113,7 +8384,7 @@ def main() -> int:
                         "label": f"round_{round_index:03d}_candidate",
                     }
                 ]
-            portfolio_results = evaluate_candidate_portfolio_parallel(
+            portfolio_results = evaluate_candidate_portfolio_targeted(
                 repo_root=repo_root,
                 args=args,
                 config=config,
@@ -6123,13 +8394,13 @@ def main() -> int:
                 loop_dir=loop_dir,
                 loop_logs=loop_logs,
                 candidates=portfolio_candidates,
-                max_workers=effective_verified_portfolio_size(args),
             )
             round_record["portfolio_evaluations"] = portfolio_results
             completed_results = [
                 item
                 for item in portfolio_results
                 if item.get("summary")
+                and ((item.get("pilot_gate") or {}).get("status") != "rejected")
                 and ((item.get("after") or {}).get("run_once") or {}).get("return_code") == 0
                 and (
                     (item.get("after") or {}).get("eval_once") is None
@@ -6147,12 +8418,25 @@ def main() -> int:
             best_portfolio_result = completed_results[0] if completed_results else (portfolio_results[0] if portfolio_results else {})
             round_record["after"] = (best_portfolio_result.get("after") or None)
             after_summary = best_portfolio_result.get("summary")
+            pilot_rejected_results = [
+                item
+                for item in portfolio_results
+                if ((item.get("pilot_gate") or {}).get("status") == "rejected")
+            ]
 
             if not completed_results:
-                final_return_code = final_return_code or 1
-                round_record["status"] = "failed_after_eval"
-                if not args.continue_on_failure:
-                    stop_requested = True
+                if portfolio_results and len(pilot_rejected_results) == len(portfolio_results):
+                    round_record["status"] = "completed_candidate_rejected_by_pilot"
+                    round_record["pilot_gate"] = best_portfolio_result.get("pilot_gate")
+                    round_record["generalization_gate"] = {
+                        "status": "skipped",
+                        "reason": "pilot_gate_rejected_before_full_evaluation",
+                    }
+                else:
+                    final_return_code = final_return_code or 1
+                    round_record["status"] = "failed_after_eval"
+                    if not args.continue_on_failure:
+                        stop_requested = True
             elif generalization_policy["enabled"]:
                 accepted_any = False
                 failed_gate = False

@@ -1,70 +1,10 @@
 {
   "schema_version": "family_history.v1",
-  "generated_at": "2026-06-11T11:04:24.591871+00:00",
+  "generated_at": "2026-06-12T15:49:31.427245+00:00",
   "visibility": "public_train_only_validation_redacted",
   "selection": "recent public change evaluations",
   "attempt_count": 8,
   "families": [
-    {
-      "mechanism_family": "passage_neighborhood_retrieval_grounding",
-      "intervention_layers": [
-        "passage_retrieval_solver"
-      ],
-      "attempt_count": 1,
-      "accepted_count": 0,
-      "rejected_count": 1,
-      "recent_rejection_streak": 1,
-      "cooldown": false,
-      "cooldown_reason": null,
-      "latest_gate_reasons": [
-        "train_metric_min_delta"
-      ],
-      "failed_checks": [
-        "train_metric_min_delta"
-      ],
-      "recent_attempts": [
-        {
-          "run_id": "run_000011",
-          "title": "Passage-neighborhood retrieval for low-confidence formula cases",
-          "accepted": false,
-          "gate_reason": "train_metric_min_delta",
-          "train_delta": {
-            "seed": -0.26,
-            "acc": 0.67
-          }
-        }
-      ]
-    },
-    {
-      "mechanism_family": "route_evidence_verification",
-      "intervention_layers": [
-        "solver_verification"
-      ],
-      "attempt_count": 1,
-      "accepted_count": 0,
-      "rejected_count": 1,
-      "recent_rejection_streak": 1,
-      "cooldown": false,
-      "cooldown_reason": null,
-      "latest_gate_reasons": [
-        "train_metric_min_delta"
-      ],
-      "failed_checks": [
-        "train_metric_min_delta"
-      ],
-      "recent_attempts": [
-        {
-          "run_id": "run_000012",
-          "title": "Route evidence verifier for formula answers",
-          "accepted": false,
-          "gate_reason": "train_metric_min_delta",
-          "train_delta": {
-            "seed": -2.43,
-            "acc": -1.33
-          }
-        }
-      ]
-    },
     {
       "mechanism_family": "semiconductor_numeric_recipe_grounding",
       "intervention_layers": [
@@ -126,9 +66,9 @@
       ]
     },
     {
-      "mechanism_family": "direct_fallback_passage_retrieval_grounding",
+      "mechanism_family": "topic_profile_retrieval_routing",
       "intervention_layers": [
-        "direct_fallback_rag_solver"
+        "formula_dense_topic_router"
       ],
       "attempt_count": 1,
       "accepted_count": 0,
@@ -137,29 +77,26 @@
       "cooldown": false,
       "cooldown_reason": null,
       "latest_gate_reasons": [
-        "train_metric_min_delta"
+        "pilot_gate_rejected_before_full_evaluation"
       ],
-      "failed_checks": [
-        "train_acc_regression_tolerance",
-        "train_metric_min_delta"
-      ],
+      "failed_checks": [],
       "recent_attempts": [
         {
           "run_id": "run_000017",
-          "title": "Direct fallback passage retrieval solver",
+          "title": "Token-safe topic profile router",
           "accepted": false,
-          "gate_reason": "train_metric_min_delta",
+          "gate_reason": "pilot_gate_rejected_before_full_evaluation",
           "train_delta": {
-            "seed": -4.72,
-            "acc": -2.66
+            "seed": -0.11,
+            "acc": 0.67
           }
         }
       ]
     },
     {
-      "mechanism_family": "numeric_evidence_arbitration",
+      "mechanism_family": "numeric_acceptance_verification",
       "intervention_layers": [
-        "numeric_candidate_arbitrator"
+        "numeric_success_acceptance_gate"
       ],
       "attempt_count": 1,
       "accepted_count": 0,
@@ -168,21 +105,74 @@
       "cooldown": false,
       "cooldown_reason": null,
       "latest_gate_reasons": [
-        "train_metric_min_delta"
+        "pilot_gate_rejected_before_full_evaluation"
       ],
-      "failed_checks": [
-        "train_acc_regression_tolerance",
-        "train_metric_min_delta"
-      ],
+      "failed_checks": [],
       "recent_attempts": [
         {
           "run_id": "run_000018",
-          "title": "Numeric candidate evidence arbitration",
+          "title": "Numeric success gate with downstream continuation",
           "accepted": false,
-          "gate_reason": "train_metric_min_delta",
+          "gate_reason": "pilot_gate_rejected_before_full_evaluation",
           "train_delta": {
-            "seed": -4.15,
-            "acc": -4.0
+            "seed": -2.85,
+            "acc": -2.0
+          }
+        }
+      ]
+    },
+    {
+      "mechanism_family": "semiconductor_table_retrieval_grounding",
+      "intervention_layers": [
+        "semiconductor_evidence_retriever"
+      ],
+      "attempt_count": 1,
+      "accepted_count": 0,
+      "rejected_count": 1,
+      "recent_rejection_streak": 1,
+      "cooldown": false,
+      "cooldown_reason": null,
+      "latest_gate_reasons": [
+        "pilot_gate_rejected_before_full_evaluation"
+      ],
+      "failed_checks": [],
+      "recent_attempts": [
+        {
+          "run_id": "run_000019",
+          "title": "Semiconductor table evidence retrieval",
+          "accepted": false,
+          "gate_reason": "pilot_gate_rejected_before_full_evaluation",
+          "train_delta": {
+            "seed": -0.36,
+            "acc": 0.0
+          }
+        }
+      ]
+    },
+    {
+      "mechanism_family": "direct_fallback_consensus_selection",
+      "intervention_layers": [
+        "answer_selection"
+      ],
+      "attempt_count": 1,
+      "accepted_count": 0,
+      "rejected_count": 1,
+      "recent_rejection_streak": 1,
+      "cooldown": false,
+      "cooldown_reason": null,
+      "latest_gate_reasons": [
+        "pilot_gate_rejected_before_full_evaluation"
+      ],
+      "failed_checks": [],
+      "recent_attempts": [
+        {
+          "run_id": "run_000020",
+          "title": "Guarded direct-fallback consensus selector",
+          "accepted": false,
+          "gate_reason": "pilot_gate_rejected_before_full_evaluation",
+          "train_delta": {
+            "seed": 0.5,
+            "acc": 2.67
           }
         }
       ]
@@ -246,99 +236,33 @@
   ],
   "mechanism_groups": [
     {
-      "mechanism_group": "numeric_reasoning",
-      "mechanism_families": [
-        "numeric_evidence_arbitration",
-        "semiconductor_numeric_recipe_grounding"
-      ],
-      "intervention_layers": [
-        "numeric_candidate_arbitrator",
-        "semiconductor_numeric_recipe_solver"
-      ],
-      "attempt_count": 2,
-      "accepted_count": 0,
-      "rejected_count": 2,
-      "recent_rejection_streak": 2,
-      "cooldown": true,
-      "cooldown_reason": "recent_rejection_streak=2",
-      "latest_gate_reasons": [
-        "train_metric_min_delta",
-        "train_metric_min_delta"
-      ],
-      "failed_checks": [
-        "train_acc_regression_tolerance",
-        "train_metric_min_delta"
-      ],
-      "recent_attempts": [
-        {
-          "run_id": "run_000013",
-          "title": "Semiconductor numeric recipe solver",
-          "mechanism_family": "semiconductor_numeric_recipe_grounding",
-          "intervention_layer": "semiconductor_numeric_recipe_solver",
-          "accepted": false,
-          "gate_reason": "train_metric_min_delta",
-          "train_delta": {
-            "seed": -0.24,
-            "acc": 2.0
-          }
-        },
-        {
-          "run_id": "run_000018",
-          "title": "Numeric candidate evidence arbitration",
-          "mechanism_family": "numeric_evidence_arbitration",
-          "intervention_layer": "numeric_candidate_arbitrator",
-          "accepted": false,
-          "gate_reason": "train_metric_min_delta",
-          "train_delta": {
-            "seed": -4.15,
-            "acc": -4.0
-          }
-        }
-      ]
-    },
-    {
       "mechanism_group": "retrieval_grounding",
       "mechanism_families": [
         "dense_formula_evidence_grounding",
-        "direct_fallback_passage_retrieval_grounding",
-        "passage_neighborhood_retrieval_grounding",
-        "semiconductor_retrieval_arbitration"
+        "semiconductor_retrieval_arbitration",
+        "semiconductor_table_retrieval_grounding",
+        "topic_profile_retrieval_routing"
       ],
       "intervention_layers": [
         "dense_formula_backoff_solver",
-        "direct_fallback_rag_solver",
-        "passage_retrieval_solver",
+        "formula_dense_topic_router",
+        "semiconductor_evidence_retriever",
         "semiconductor_route_arbitrator"
       ],
       "attempt_count": 4,
       "accepted_count": 2,
       "rejected_count": 2,
-      "recent_rejection_streak": 1,
-      "cooldown": false,
-      "cooldown_reason": null,
+      "recent_rejection_streak": 2,
+      "cooldown": true,
+      "cooldown_reason": "recent_rejection_streak=2",
       "latest_gate_reasons": [
-        "train_metric_min_delta",
         "candidate_train_metric_improved",
         "candidate_train_metric_improved",
-        "train_metric_min_delta"
+        "pilot_gate_rejected_before_full_evaluation",
+        "pilot_gate_rejected_before_full_evaluation"
       ],
-      "failed_checks": [
-        "train_acc_regression_tolerance",
-        "train_metric_min_delta"
-      ],
+      "failed_checks": [],
       "recent_attempts": [
-        {
-          "run_id": "run_000011",
-          "title": "Passage-neighborhood retrieval for low-confidence formula cases",
-          "mechanism_family": "passage_neighborhood_retrieval_grounding",
-          "intervention_layer": "passage_retrieval_solver",
-          "accepted": false,
-          "gate_reason": "train_metric_min_delta",
-          "train_delta": {
-            "seed": -0.26,
-            "acc": 0.67
-          }
-        },
         {
           "run_id": "run_000015",
           "title": "Semiconductor evidence route arbitration",
@@ -365,49 +289,76 @@
         },
         {
           "run_id": "run_000017",
-          "title": "Direct fallback passage retrieval solver",
-          "mechanism_family": "direct_fallback_passage_retrieval_grounding",
-          "intervention_layer": "direct_fallback_rag_solver",
+          "title": "Token-safe topic profile router",
+          "mechanism_family": "topic_profile_retrieval_routing",
+          "intervention_layer": "formula_dense_topic_router",
           "accepted": false,
-          "gate_reason": "train_metric_min_delta",
+          "gate_reason": "pilot_gate_rejected_before_full_evaluation",
           "train_delta": {
-            "seed": -4.72,
-            "acc": -2.66
+            "seed": -0.11,
+            "acc": 0.67
+          }
+        },
+        {
+          "run_id": "run_000019",
+          "title": "Semiconductor table evidence retrieval",
+          "mechanism_family": "semiconductor_table_retrieval_grounding",
+          "intervention_layer": "semiconductor_evidence_retriever",
+          "accepted": false,
+          "gate_reason": "pilot_gate_rejected_before_full_evaluation",
+          "train_delta": {
+            "seed": -0.36,
+            "acc": 0.0
           }
         }
       ]
     },
     {
-      "mechanism_group": "solver_verification",
+      "mechanism_group": "numeric_reasoning",
       "mechanism_families": [
-        "route_evidence_verification"
+        "numeric_acceptance_verification",
+        "semiconductor_numeric_recipe_grounding"
       ],
       "intervention_layers": [
-        "solver_verification"
+        "numeric_success_acceptance_gate",
+        "semiconductor_numeric_recipe_solver"
       ],
-      "attempt_count": 1,
+      "attempt_count": 2,
       "accepted_count": 0,
-      "rejected_count": 1,
-      "recent_rejection_streak": 1,
-      "cooldown": false,
-      "cooldown_reason": null,
+      "rejected_count": 2,
+      "recent_rejection_streak": 2,
+      "cooldown": true,
+      "cooldown_reason": "recent_rejection_streak=2",
       "latest_gate_reasons": [
-        "train_metric_min_delta"
+        "train_metric_min_delta",
+        "pilot_gate_rejected_before_full_evaluation"
       ],
       "failed_checks": [
         "train_metric_min_delta"
       ],
       "recent_attempts": [
         {
-          "run_id": "run_000012",
-          "title": "Route evidence verifier for formula answers",
-          "mechanism_family": "route_evidence_verification",
-          "intervention_layer": "solver_verification",
+          "run_id": "run_000013",
+          "title": "Semiconductor numeric recipe solver",
+          "mechanism_family": "semiconductor_numeric_recipe_grounding",
+          "intervention_layer": "semiconductor_numeric_recipe_solver",
           "accepted": false,
           "gate_reason": "train_metric_min_delta",
           "train_delta": {
-            "seed": -2.43,
-            "acc": -1.33
+            "seed": -0.24,
+            "acc": 2.0
+          }
+        },
+        {
+          "run_id": "run_000018",
+          "title": "Numeric success gate with downstream continuation",
+          "mechanism_family": "numeric_acceptance_verification",
+          "intervention_layer": "numeric_success_acceptance_gate",
+          "accepted": false,
+          "gate_reason": "pilot_gate_rejected_before_full_evaluation",
+          "train_delta": {
+            "seed": -2.85,
+            "acc": -2.0
           }
         }
       ]
@@ -446,49 +397,42 @@
           }
         }
       ]
+    },
+    {
+      "mechanism_group": "answer_selection",
+      "mechanism_families": [
+        "direct_fallback_consensus_selection"
+      ],
+      "intervention_layers": [
+        "answer_selection"
+      ],
+      "attempt_count": 1,
+      "accepted_count": 0,
+      "rejected_count": 1,
+      "recent_rejection_streak": 1,
+      "cooldown": false,
+      "cooldown_reason": null,
+      "latest_gate_reasons": [
+        "pilot_gate_rejected_before_full_evaluation"
+      ],
+      "failed_checks": [],
+      "recent_attempts": [
+        {
+          "run_id": "run_000020",
+          "title": "Guarded direct-fallback consensus selector",
+          "mechanism_family": "direct_fallback_consensus_selection",
+          "intervention_layer": "answer_selection",
+          "accepted": false,
+          "gate_reason": "pilot_gate_rejected_before_full_evaluation",
+          "train_delta": {
+            "seed": 0.5,
+            "acc": 2.67
+          }
+        }
+      ]
     }
   ],
   "attempts": [
-    {
-      "candidate_run_id": "run_000011",
-      "baseline_run_id": "run_000010",
-      "proposal_id": "P001",
-      "title": "Passage-neighborhood retrieval for low-confidence formula cases",
-      "mechanism_family": "passage_neighborhood_retrieval_grounding",
-      "intervention_layer": "passage_retrieval_solver",
-      "mechanism_group": "retrieval_grounding",
-      "is_answer_surface": false,
-      "accepted": false,
-      "status": "rejected",
-      "gate_reason": "train_metric_min_delta",
-      "failed_checks": [
-        "train_metric_min_delta"
-      ],
-      "train_delta": {
-        "seed": -0.26,
-        "acc": 0.67
-      }
-    },
-    {
-      "candidate_run_id": "run_000012",
-      "baseline_run_id": "run_000010",
-      "proposal_id": "P001",
-      "title": "Route evidence verifier for formula answers",
-      "mechanism_family": "route_evidence_verification",
-      "intervention_layer": "solver_verification",
-      "mechanism_group": "solver_verification",
-      "is_answer_surface": false,
-      "accepted": false,
-      "status": "rejected",
-      "gate_reason": "train_metric_min_delta",
-      "failed_checks": [
-        "train_metric_min_delta"
-      ],
-      "train_delta": {
-        "seed": -2.43,
-        "acc": -1.33
-      }
-    },
     {
       "candidate_run_id": "run_000013",
       "baseline_run_id": "run_000010",
@@ -568,43 +512,73 @@
     {
       "candidate_run_id": "run_000017",
       "baseline_run_id": "run_000016",
-      "proposal_id": "P002",
-      "title": "Direct fallback passage retrieval solver",
-      "mechanism_family": "direct_fallback_passage_retrieval_grounding",
-      "intervention_layer": "direct_fallback_rag_solver",
+      "proposal_id": "P001",
+      "title": "Token-safe topic profile router",
+      "mechanism_family": "topic_profile_retrieval_routing",
+      "intervention_layer": "formula_dense_topic_router",
       "mechanism_group": "retrieval_grounding",
       "is_answer_surface": false,
       "accepted": false,
-      "status": "rejected",
-      "gate_reason": "train_metric_min_delta",
-      "failed_checks": [
-        "train_metric_min_delta",
-        "train_acc_regression_tolerance"
-      ],
+      "status": "skipped",
+      "gate_reason": "pilot_gate_rejected_before_full_evaluation",
+      "failed_checks": [],
       "train_delta": {
-        "seed": -4.72,
-        "acc": -2.66
+        "seed": -0.11,
+        "acc": 0.67
       }
     },
     {
       "candidate_run_id": "run_000018",
       "baseline_run_id": "run_000016",
       "proposal_id": "P001",
-      "title": "Numeric candidate evidence arbitration",
-      "mechanism_family": "numeric_evidence_arbitration",
-      "intervention_layer": "numeric_candidate_arbitrator",
+      "title": "Numeric success gate with downstream continuation",
+      "mechanism_family": "numeric_acceptance_verification",
+      "intervention_layer": "numeric_success_acceptance_gate",
       "mechanism_group": "numeric_reasoning",
       "is_answer_surface": false,
       "accepted": false,
-      "status": "rejected",
-      "gate_reason": "train_metric_min_delta",
-      "failed_checks": [
-        "train_metric_min_delta",
-        "train_acc_regression_tolerance"
-      ],
+      "status": "skipped",
+      "gate_reason": "pilot_gate_rejected_before_full_evaluation",
+      "failed_checks": [],
       "train_delta": {
-        "seed": -4.15,
-        "acc": -4.0
+        "seed": -2.85,
+        "acc": -2.0
+      }
+    },
+    {
+      "candidate_run_id": "run_000019",
+      "baseline_run_id": "run_000016",
+      "proposal_id": "P002",
+      "title": "Semiconductor table evidence retrieval",
+      "mechanism_family": "semiconductor_table_retrieval_grounding",
+      "intervention_layer": "semiconductor_evidence_retriever",
+      "mechanism_group": "retrieval_grounding",
+      "is_answer_surface": false,
+      "accepted": false,
+      "status": "skipped",
+      "gate_reason": "pilot_gate_rejected_before_full_evaluation",
+      "failed_checks": [],
+      "train_delta": {
+        "seed": -0.36,
+        "acc": 0.0
+      }
+    },
+    {
+      "candidate_run_id": "run_000020",
+      "baseline_run_id": "run_000016",
+      "proposal_id": "P001",
+      "title": "Guarded direct-fallback consensus selector",
+      "mechanism_family": "direct_fallback_consensus_selection",
+      "intervention_layer": "answer_selection",
+      "mechanism_group": "answer_selection",
+      "is_answer_surface": false,
+      "accepted": false,
+      "status": "skipped",
+      "gate_reason": "pilot_gate_rejected_before_full_evaluation",
+      "failed_checks": [],
+      "train_delta": {
+        "seed": 0.5,
+        "acc": 2.67
       }
     }
   ],

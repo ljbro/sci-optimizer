@@ -21,6 +21,26 @@
     "validation_acc_tolerance": 2.0,
     "topic_regression_tolerance": 2.0
   },
+  "targeted_train_evaluation": {
+    "enabled": true,
+    "missing_scope_policy": "reject_without_eval",
+    "default_mode": "topic_targeted",
+    "metric": "seed",
+    "materialize_composite": true
+  },
+  "pilot_gate": {
+    "enabled": true,
+    "default_budget": 32,
+    "global_change_budget": 50,
+    "min_selected_fraction": 0.75,
+    "min_bucket_fill_fraction": 0.5,
+    "empty_bucket_is_error": true,
+    "unsupported_criteria_is_error": true,
+    "min_pilot_seed_delta": 0.0,
+    "min_changed_answer_count": 1,
+    "max_exact_hit_losses": 0,
+    "low_score_threshold": 60.0
+  },
   "private_analysis_dir": "private_workspace/run_analysis",
   "api_key_file": "api_key.json",
   "model": "gpt-5.5",
